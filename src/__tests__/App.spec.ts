@@ -200,6 +200,9 @@ describe('App', () => {
     await wrapper.get('[data-testid="guide-tab-rules"]').trigger('click')
     expect(guide.text()).toContain('5 or more')
     expect(guide.text()).toContain('virtual credits')
+    expect(guide.text()).toContain('92.9%')
+    expect(guide.text()).toContain('once every 116')
+    expect(guide.text()).toContain('13.5%')
 
     await wrapper.get('[data-testid="guide-tab-controls"]').trigger('click')
     expect(guide.text()).toContain('Turbo')

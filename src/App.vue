@@ -6,12 +6,15 @@ import { minimumClusterSize } from './game/clusters'
 import { gridSize } from './game/grid'
 import { createRandom, createSymbolSource, type SymbolSource } from './game/random'
 import { betLevels, createSession, settle, startingBalance, stepBet, type Session } from './game/session'
+import { publishedSample } from './game/publishedSample'
 import { fillGrid, finalGrid, scatterCells, type Cascade } from './game/spin'
 import {
   clusterWin,
   payingSymbolIds,
   payoutHundredths,
+  symbolIds,
   symbolTier,
+  symbolWeight,
   type SymbolId,
 } from './game/symbols'
 import { symbolStyle } from './rendering/symbolStyle'
@@ -134,6 +137,16 @@ const canRaiseBet = computed(
 
 function credits(value: number) {
   return value.toLocaleString('en-US')
+}
+
+function percent(rate: number) {
+  return `${(rate * 100).toFixed(1)}%`
+}
+
+const weightTotal = symbolIds.reduce((sum, id) => sum + symbolWeight[id], 0)
+
+function symbolShare(id: SymbolId) {
+  return percent(symbolWeight[id] / weightTotal)
 }
 
 function showOpeningGrid() {
@@ -688,6 +701,34 @@ function clearFeature() {
                   t('guide.creditsBody', {
                     start: credits(startingBalance),
                     bets: betLevels.map((level) => credits(level)).join(', '),
+                  })
+                }}
+              </p>
+              <h3>{{ t('guide.sample') }}</h3>
+              <p>
+                {{
+                  t('guide.sampleBody', {
+                    rounds: credits(publishedSample.rounds),
+                    seeds: publishedSample.seeds,
+                    perSeed: credits(publishedSample.roundsPerSeed),
+                    bet: credits(publishedSample.bet),
+                    rtp: percent(publishedSample.averageReturn),
+                    low: percent(publishedSample.lowestReturn),
+                    high: percent(publishedSample.highestReturn),
+                    hit: percent(publishedSample.hitFrequency),
+                    bonus: Math.round(1 / publishedSample.bonusFrequency),
+                    max: credits(Math.round(publishedSample.maxWinMultiplier)),
+                  })
+                }}
+              </p>
+              <h3>{{ t('guide.odds') }}</h3>
+              <p>
+                {{
+                  t('guide.oddsBody', {
+                    total: weightTotal,
+                    low: symbolShare('L1'),
+                    high: symbolShare('H1'),
+                    scatter: symbolShare('S'),
                   })
                 }}
               </p>
