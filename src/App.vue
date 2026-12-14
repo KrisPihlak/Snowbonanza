@@ -53,11 +53,13 @@ const canvas = useTemplateRef('canvas')
 const session = ref(createSession(readBalance()))
 const accountToken = ref(readToken())
 
+const accountSynced = ref(false)
+
 watch(
   () => session.value.balance,
   (balance) => {
     saveBalance(balance)
-    if (accountToken.value) void pushAccountBalance(accountToken.value, balance)
+    if (accountToken.value && accountSynced.value) void pushAccountBalance(accountToken.value, balance)
   },
 )
 const lastWin = ref(0)
@@ -329,6 +331,8 @@ onBeforeUnmount(() => {
   clearAutoTimer()
   stopFinale()
   if (featureLookTimer !== undefined) clearTimeout(featureLookTimer)
+  document.removeEventListener('visibilitychange', onAccountVisible)
+  window.removeEventListener('pageshow', onAccountVisible)
 })
 
 function showCascade(cascade: Cascade) {
@@ -544,6 +548,7 @@ function offerDepositIfBroke() {
 }
 
 function applyAccount(next: AccountSession) {
+  accountSynced.value = false
   accountToken.value = next.token
   saveToken(next.token)
   playerName.value = next.name
@@ -552,6 +557,21 @@ function applyAccount(next: AccountSession) {
   depositOpen.value = next.balance === 0
   bankError.value = ''
   codeDraft.value = ''
+  accountSynced.value = true
+}
+
+async function refreshAccount() {
+  if (!accountToken.value || phase.value !== 'idle' || notice.value) return
+  const result = await resumeAccount(accountToken.value)
+  if (result.status === 'ok') {
+    applyAccount(result.session)
+    return
+  }
+  if (result.status === 'rejected') {
+    accountToken.value = ''
+    clearToken()
+    accountSynced.value = true
+  }
 }
 
 function accountDraft() {
@@ -588,22 +608,16 @@ async function submitAccount() {
 
 async function detectAccount() {
   const online = await probeAccount()
-  if (!online) {
-    accountGate.value = 'local'
-    accountReady.value = true
-    return
-  }
-  accountGate.value = 'server'
+  accountGate.value = online ? 'server' : 'local'
   nameDraft.value = playerName.value
-  if (accountToken.value) {
-    const restored = await resumeAccount(accountToken.value)
-    if (restored) applyAccount(restored)
-    else {
-      accountToken.value = ''
-      clearToken()
-    }
-  }
+  if (accountToken.value) await refreshAccount()
+  else accountSynced.value = true
   accountReady.value = true
+}
+
+function onAccountVisible() {
+  if (document.visibilityState === 'hidden') return
+  void refreshAccount()
 }
 
 function takenAmount(raw: string) {
@@ -692,6 +706,8 @@ function clearFeature() {
 
 onMounted(() => {
   void detectAccount()
+  document.addEventListener('visibilitychange', onAccountVisible)
+  window.addEventListener('pageshow', onAccountVisible)
 })
 </script>
 
@@ -1127,7 +1143,7 @@ onMounted(() => {
           </button>
         </form>
       </div>
-      <div v-else-if="depositOpen" class="notice bank" data-testid="bank">
+      <div v-else-if="accountReady && depositOpen" class="notice bank" data-testid="bank">
         <form class="notice-card" @submit.prevent="submitDeposit">
           <p class="notice-kicker">Snowbonanza</p>
           <h2>{{ session.balance === 0 ? t('bank.depositTitle') : t('bank.addTitle') }}</h2>

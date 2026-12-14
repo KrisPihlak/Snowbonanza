@@ -31,7 +31,8 @@ function memoryDb() {
       }
       const all = async (values: unknown[]) => {
         if (query.includes('WHERE name = ?')) {
-          return { results: rows.filter((row) => row.name === String(values[0])) }
+          const wanted = String(values[0]).toLowerCase()
+          return { results: rows.filter((row) => row.name.toLowerCase() === wanted).slice(0, 1) }
         }
         if (query.includes('WHERE token = ?')) {
           return { results: rows.filter((row) => row.token === String(values[0])) }
@@ -77,6 +78,10 @@ describe('accounts', () => {
 
     const loggedIn = await handleAccount(post({ action: 'enter', name: 'Kris', code: '1234', balance: 1 }), db)
     expect(await loggedIn.json()).toEqual(session)
+
+    const otherCase = await handleAccount(post({ action: 'enter', name: 'kris', code: '1234', balance: 1 }), db)
+    expect(await otherCase.json()).toEqual(session)
+    expect(db.rows).toHaveLength(1)
 
     const saved = await handleAccount(post({ action: 'balance', token: session.token, balance: 18000 }), db)
     expect(await saved.json()).toMatchObject({ name: 'Kris', balance: 18000 })

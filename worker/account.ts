@@ -47,7 +47,12 @@ function json(body: AccountSession, status = 200) {
 
 async function findByName(db: WinsDatabase, name: string) {
   const { results } = await db
-    .prepare('SELECT name, code_hash, token, balance FROM accounts WHERE name = ?')
+    .prepare(
+      `SELECT name, code_hash, token, balance FROM accounts
+       WHERE name = ? COLLATE NOCASE
+       ORDER BY rowid ASC
+       LIMIT 1`,
+    )
     .bind(name)
     .all<AccountRow>()
   return results?.[0]

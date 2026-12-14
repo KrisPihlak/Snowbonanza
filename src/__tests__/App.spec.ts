@@ -467,6 +467,7 @@ describe('App', () => {
 
   it('keeps the balance on an account when the server answers', async () => {
     const accounts = new Map<string, { name: string; code: string; token: string; balance: number }>()
+    const pushedBalances: number[] = []
     const original = globalThis.fetch
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
@@ -495,6 +496,7 @@ describe('App', () => {
         if (body.action === 'balance' && body.token && body.balance !== undefined) {
           const saved = [...accounts.values()].find((account) => account.token === body.token)
           if (!saved) return Response.json({ error: 'rejected' }, { status: 401 })
+          pushedBalances.push(body.balance)
           saved.balance = body.balance
           return Response.json({ name: saved.name, token: saved.token, balance: saved.balance })
         }
@@ -537,10 +539,12 @@ describe('App', () => {
       expect(returning.get('[data-testid="balance"]').text()).toContain('€250.00')
       returning.unmount()
 
+      localStorage.setItem('snowbonanza-balance', '100')
       const again = mountWith(quiet())
       await flushPromises()
       expect(again.find('[data-testid="account-code"]').exists()).toBe(false)
       expect(again.get('[data-testid="balance"]').text()).toContain('€250.00')
+      expect(pushedBalances).not.toContain(100)
     } finally {
       vi.stubGlobal('fetch', original)
     }

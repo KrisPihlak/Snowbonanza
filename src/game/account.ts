@@ -47,9 +47,8 @@ export async function enterAccount(name: string, code: string, balance: number):
   return postAccount({ action: 'enter', name, code, balance })
 }
 
-export async function resumeAccount(token: string): Promise<AccountSession | null> {
-  const result = await postAccount({ action: 'resume', token })
-  return result.status === 'ok' ? result.session : null
+export async function resumeAccount(token: string): Promise<AccountResult> {
+  return postAccount({ action: 'resume', token })
 }
 
 export async function pushAccountBalance(token: string, balance: number): Promise<boolean> {
