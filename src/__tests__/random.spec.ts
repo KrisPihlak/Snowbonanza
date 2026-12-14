@@ -8,7 +8,8 @@ describe('cryptographic draw', () => {
     const counts = [0, 0, 0]
 
     for (let draw = 0; draw < 300; draw += 1) {
-      counts[random.int(3)] += 1
+      const remainder = random.int(3)
+      counts[remainder] = (counts[remainder] ?? 0) + 1
     }
 
     expect(counts).toEqual([100, 100, 100])

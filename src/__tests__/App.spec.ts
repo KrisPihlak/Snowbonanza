@@ -1,9 +1,10 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import App from '../App.vue'
 import { gridSize } from '../game/grid'
 import type { SymbolSource } from '../game/random'
 import { clusterWin, type SymbolId } from '../game/symbols'
+import { setLocale } from '../i18n'
 
 vi.stubGlobal(
   'ResizeObserver',
@@ -163,6 +164,8 @@ async function collectUntilBroke(wrapper: VueWrapper) {
 }
 
 describe('App', () => {
+  afterEach(() => setLocale('en'))
+
   it('mounts the board and settles a spin', async () => {
     const wrapper = mountWith(quiet())
     await flushPromises()
@@ -205,6 +208,22 @@ describe('App', () => {
     await wrapper.get('[data-testid="guide-close"]').trigger('click')
     expect(wrapper.find('[data-testid="game-guide"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="spin"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('switches the interface between English and Finnish', async () => {
+    const wrapper = mountWith(quiet())
+    await flushPromises()
+
+    await wrapper.get('[data-testid="locale-fi"]').trigger('click')
+    expect(wrapper.get('[data-testid="spin"]').text()).toBe('Pyöräytä')
+    expect(wrapper.get('[data-testid="balance"]').text()).toContain('Krediitti')
+
+    await wrapper.get('[data-testid="locale-et"]').trigger('click')
+    expect(wrapper.get('[data-testid="spin"]').text()).toBe('Keeruta')
+    expect(wrapper.get('[data-testid="balance"]').text().replace(/\s+/g, ' ')).toContain('Krediit 1,000')
+
+    await wrapper.get('[data-testid="locale-en"]').trigger('click')
+    expect(wrapper.get('[data-testid="spin"]').text()).toBe('Spin')
   })
 
   it('shows the amount of a winning cascade', async () => {

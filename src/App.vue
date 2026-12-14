@@ -15,6 +15,7 @@ import {
   type SymbolId,
 } from './game/symbols'
 import { symbolStyle } from './rendering/symbolStyle'
+import { locale, locales, setLocale, t } from './i18n'
 
 const props = defineProps<{
   /** Test seam. The opening grid uses its own random source. */
@@ -63,10 +64,10 @@ const flakes = Array.from({ length: 36 }, (_, id) => {
 
 interface Notice {
   kind: 'start' | 'more' | 'collect'
-  kicker: string
-  title: string
-  detail: string
-  action: string
+  count?: number
+  multiplier?: number
+  left?: number
+  win?: number
 }
 
 const freeSpinsLeft = computed(() => {
@@ -294,10 +295,8 @@ async function onSpin() {
     }
     notice.value = {
       kind: 'start',
-      kicker: 'Bonus',
-      title: `${feature.value.announced} free spins`,
-      detail: `Starts at ${openingMultiplier}× and climbs. Press Free spin for each one.`,
-      action: 'Start',
+      count: feature.value.announced,
+      multiplier: openingMultiplier,
     }
   } catch (error) {
     recover(before)
@@ -343,10 +342,8 @@ async function playFreeSpin() {
       }
       notice.value = {
         kind: 'more',
-        kicker: 'Bonus',
-        title: `+${gained} free spins`,
-        detail: `${current.announced - current.index} left`,
-        action: 'Continue',
+        count: gained,
+        left: current.announced - current.index,
       }
       return
     }
@@ -361,13 +358,39 @@ async function playFreeSpin() {
   continueAuto()
 }
 
+const noticeKicker = computed(() => {
+  if (notice.value?.kind === 'collect') return t('notice.collectKicker')
+  return t('notice.bonus')
+})
+
+const noticeTitle = computed(() => {
+  const current = notice.value
+  if (!current) return ''
+  if (current.kind === 'start') return t('notice.startTitle', { count: current.count ?? 0 })
+  if (current.kind === 'more') return t('notice.moreTitle', { count: current.count ?? 0 })
+  return t('notice.collectTitle')
+})
+
+const noticeDetail = computed(() => {
+  const current = notice.value
+  if (!current) return ''
+  if (current.kind === 'start') {
+    return t('notice.startDetail', { multiplier: current.multiplier ?? 1 })
+  }
+  if (current.kind === 'more') return t('notice.moreDetail', { count: current.left ?? 0 })
+  return t('notice.collectDetail', { amount: credits(current.win ?? 0) })
+})
+
+const noticeAction = computed(() => {
+  if (notice.value?.kind === 'start') return t('notice.start')
+  if (notice.value?.kind === 'more') return t('notice.more')
+  return t('notice.collect')
+})
+
 function offerCollect(round: RoundResult) {
   notice.value = {
     kind: 'collect',
-    kicker: 'Bonus complete',
-    title: 'Free spins complete',
-    detail: `Win ${credits(round.totalWin)}`,
-    action: 'Collect',
+    win: round.totalWin,
   }
   phase.value = 'feature'
   clearAutoTimer()
@@ -417,6 +440,20 @@ function clearFeature() {
       >
         i
       </button>
+      <div class="langs" role="group" :aria-label="t('hud.language')">
+        <button
+          v-for="code in locales"
+          :key="code"
+          type="button"
+          class="lang"
+          :class="{ 'lang-on': locale === code }"
+          :data-testid="`locale-${code}`"
+          :aria-pressed="locale === code"
+          @click="setLocale(code)"
+        >
+          {{ code }}
+        </button>
+      </div>
       <GameCanvas ref="canvas" @ready="showOpeningGrid" />
       <div class="drift" aria-hidden="true">
         <i v-for="flake in flakes" :key="flake.id" class="flake" :style="flake.style" />
@@ -440,34 +477,34 @@ function clearFeature() {
         aria-live="polite"
       >
         <p class="scatter-num">{{ scatterFind }}</p>
-        <p v-if="freeSpinsAwarded(scatterFind) > 0" class="scatter-lock">Bonus</p>
+        <p v-if="freeSpinsAwarded(scatterFind) > 0" class="scatter-lock">{{ t('scatter.bonus') }}</p>
       </div>
       <footer class="hud">
         <p class="readout" data-testid="balance" aria-live="polite">
-          Credit <strong>{{ credits(session.balance) }}</strong>
+          {{ t('hud.credit') }} <strong>{{ credits(session.balance) }}</strong>
         </p>
         <p class="readout" data-testid="win" aria-live="polite">
-          Win <strong :key="lastWin">{{ credits(lastWin) }}</strong>
+          {{ t('hud.win') }} <strong :key="lastWin">{{ credits(lastWin) }}</strong>
         </p>
         <p v-if="feature" class="readout" data-testid="free-spins">
-          Free spins <strong>{{ freeSpinsLeft }} left</strong>
+          {{ t('hud.freeSpins') }} <strong>{{ t('hud.left', { count: freeSpinsLeft }) }}</strong>
         </p>
         <p v-if="feature" class="readout" data-testid="multiplier">
-          Multiplier <strong>{{ multiplier }}×</strong>
+          {{ t('hud.multiplier') }} <strong>{{ multiplier }}×</strong>
         </p>
         <div class="bet">
           <button type="button" data-testid="bet-down" :disabled="!canLowerBet" @click="changeBet(-1)">
             −
           </button>
           <p class="readout" data-testid="bet">
-            Bet <strong>{{ credits(session.bet) }}</strong>
+            {{ t('hud.bet') }} <strong>{{ credits(session.bet) }}</strong>
           </p>
           <button type="button" data-testid="bet-up" :disabled="!canRaiseBet" @click="changeBet(1)">
             +
           </button>
         </div>
         <div class="play">
-          <div class="speeds" role="group" aria-label="Autoplay speed">
+          <div class="speeds" role="group" :aria-label="t('hud.autoplay')">
             <button
               type="button"
               class="speed"
@@ -476,18 +513,18 @@ function clearFeature() {
               :aria-pressed="autoMode === 'auto'"
               @click="setAutoMode('auto')"
             >
-              Auto
-            </button>
-            <button
-              type="button"
-              class="speed"
-              :class="{ 'speed-turbo': autoMode === 'turbo' }"
-              data-testid="turbo-spin"
-              :aria-pressed="autoMode === 'turbo'"
-              @click="setAutoMode('turbo')"
-            >
-              Turbo
-            </button>
+            {{ t('hud.auto') }}
+          </button>
+          <button
+            type="button"
+            class="speed"
+            :class="{ 'speed-turbo': autoMode === 'turbo' }"
+            data-testid="turbo-spin"
+            :aria-pressed="autoMode === 'turbo'"
+            @click="setAutoMode('turbo')"
+          >
+            {{ t('hud.turbo') }}
+          </button>
           </div>
           <button
             type="button"
@@ -497,7 +534,7 @@ function clearFeature() {
             :disabled="!canSpin"
             @click="onSpin"
           >
-            {{ feature && !notice ? 'Free spin' : 'Spin' }}
+            {{ feature && !notice ? t('hud.freeSpin') : t('hud.spin') }}
           </button>
         </div>
       </footer>
@@ -511,15 +548,15 @@ function clearFeature() {
       >
         <div v-if="notice.kind === 'collect'" class="finale-burst" aria-hidden="true" />
         <div class="notice-card" :class="{ 'finale-card': notice.kind === 'collect' }">
-          <p class="notice-kicker">{{ notice.kicker }}</p>
-          <h2>{{ notice.title }}</h2>
+          <p class="notice-kicker">{{ noticeKicker }}</p>
+          <h2>{{ noticeTitle }}</h2>
           <p v-if="notice.kind === 'collect' && multiplier > 1" class="finale-mult">
             {{ multiplier }}×
           </p>
           <p v-if="notice.kind === 'collect'" class="finale-win">{{ credits(finaleShown) }}</p>
-          <p class="notice-detail">{{ notice.detail }}</p>
+          <p class="notice-detail">{{ noticeDetail }}</p>
           <button type="button" class="spin" data-testid="feature-continue" @click="dismissNotice">
-            {{ notice.action }}
+            {{ noticeAction }}
           </button>
         </div>
       </div>
@@ -536,13 +573,13 @@ function clearFeature() {
           <header class="guide-head">
             <div>
               <p class="notice-kicker">Snowbonanza</p>
-              <h2 id="guide-title">Game guide</h2>
+              <h2 id="guide-title">{{ t('guide.title') }}</h2>
             </div>
             <button type="button" class="guide-close" data-testid="guide-close" @click="closeGuide">
-              Close
+              {{ t('guide.close') }}
             </button>
           </header>
-          <div class="guide-tabs" role="tablist" aria-label="Guide sections">
+          <div class="guide-tabs" role="tablist" :aria-label="t('guide.sections')">
             <button
               type="button"
               role="tab"
@@ -551,7 +588,7 @@ function clearFeature() {
               :class="{ 'guide-tab-on': guideTab === 'paytable' }"
               @click="guideTab = 'paytable'"
             >
-              Paytable
+              {{ t('guide.paytable') }}
             </button>
             <button
               type="button"
@@ -561,7 +598,7 @@ function clearFeature() {
               :class="{ 'guide-tab-on': guideTab === 'rules' }"
               @click="guideTab = 'rules'"
             >
-              Rules
+              {{ t('guide.rules') }}
             </button>
             <button
               type="button"
@@ -571,17 +608,17 @@ function clearFeature() {
               :class="{ 'guide-tab-on': guideTab === 'controls' }"
               @click="guideTab = 'controls'"
             >
-              Controls
+              {{ t('guide.controls') }}
             </button>
           </div>
           <div class="guide-body">
             <section v-if="guideTab === 'paytable'" class="guide-section">
-              <p class="guide-note">Pays for your current bet of {{ credits(session.bet) }}.</p>
+              <p class="guide-note">{{ t('guide.paysFor', { bet: credits(session.bet) }) }}</p>
               <article class="pay-group">
                 <div class="pay-icons">
                   <figure v-for="id in lowSymbols" :key="id">
-                    <img :src="symbolStyle[id].src" :alt="symbolStyle[id].label" />
-                    <figcaption>{{ symbolStyle[id].label }}</figcaption>
+                    <img :src="symbolStyle[id].src" :alt="t(`symbols.${id}`)" />
+                    <figcaption>{{ t(`symbols.${id}`) }}</figcaption>
                   </figure>
                 </div>
                 <table>
@@ -596,8 +633,8 @@ function clearFeature() {
               <article class="pay-group">
                 <div class="pay-icons">
                   <figure v-for="id in highSymbols" :key="id">
-                    <img :src="symbolStyle[id].src" :alt="symbolStyle[id].label" />
-                    <figcaption>{{ symbolStyle[id].label }}</figcaption>
+                    <img :src="symbolStyle[id].src" :alt="t(`symbols.${id}`)" />
+                    <figcaption>{{ t(`symbols.${id}`) }}</figcaption>
                   </figure>
                 </div>
                 <table>
@@ -612,17 +649,17 @@ function clearFeature() {
               <article class="pay-group pay-scatter">
                 <div class="pay-icons">
                   <figure>
-                    <img :src="symbolStyle.S.src" :alt="symbolStyle.S.label" />
-                    <figcaption>{{ symbolStyle.S.label }}</figcaption>
+                    <img :src="symbolStyle.S.src" :alt="t('symbols.S')" />
+                    <figcaption>{{ t('symbols.S') }}</figcaption>
                   </figure>
                 </div>
                 <div>
-                  <p>The aurora pays nothing on its own. It awards free spins when enough remain after the tumbles.</p>
+                  <p>{{ t('guide.aurora') }}</p>
                   <table>
                     <tbody>
                       <tr v-for="award in scatterAwards" :key="award.count">
                         <th scope="row">{{ award.count }}</th>
-                        <td>{{ award.spins }} free spins</td>
+                        <td>{{ t('guide.freeSpinsCount', { count: award.spins }) }}</td>
                       </tr>
                     </tbody>
                   </table>
@@ -630,50 +667,40 @@ function clearFeature() {
               </article>
             </section>
             <section v-else-if="guideTab === 'rules'" class="guide-section">
-              <h3>Clusters</h3>
+              <h3>{{ t('guide.clusters') }}</h3>
               <p>
-                The grid is {{ gridSize.columns }} columns by {{ gridSize.rows }} rows.
-                {{ minimumClusterSize }} or more of the same symbol win when they touch by a side.
-                Corners do not connect. Only the largest matching band is paid for each cluster.
+                {{
+                  t('guide.clustersBody', {
+                    columns: gridSize.columns,
+                    rows: gridSize.rows,
+                    minimum: minimumClusterSize,
+                  })
+                }}
               </p>
-              <h3>Tumbles</h3>
+              <h3>{{ t('guide.tumbles') }}</h3>
+              <p>{{ t('guide.tumblesBody') }}</p>
+              <h3>{{ t('guide.freeSpins') }}</h3>
+              <p>{{ t('guide.freeSpinsBody', { max: maxFreeSpins }) }}</p>
+              <p>{{ t('guide.multiplierBody') }}</p>
+              <h3>{{ t('guide.credits') }}</h3>
               <p>
-                Winning symbols disappear. Symbols above them fall down, and new ones drop in from the top.
-                The spin continues until no cluster remains. In the base game every win is paid at 1×.
-              </p>
-              <h3>Free spins</h3>
-              <p>
-                Auroras stay on the grid through the tumbles and are counted when the spin settles.
-                4 award 20 free spins, 5 award 25, and 6 or more award 30. The same count can award more
-                free spins during the feature. The feature stops at {{ maxFreeSpins }} free spins.
-              </p>
-              <p>
-                The bonus starts at 5×. Each winning tumble adds 1 to the multiplier, and that multiplier
-                carries into the next free spin. A win is the cluster pay times the multiplier.
-              </p>
-              <h3>Credits</h3>
-              <p>
-                You start with {{ credits(startingBalance) }} virtual credits. Bets are
-                {{ betLevels.map((level) => credits(level)).join(', ') }}. This demo does not use real
-                money, and credits cannot be withdrawn.
+                {{
+                  t('guide.creditsBody', {
+                    start: credits(startingBalance),
+                    bets: betLevels.map((level) => credits(level)).join(', '),
+                  })
+                }}
               </p>
             </section>
             <section v-else class="guide-section">
-              <h3>Spin</h3>
-              <p>Spin plays one round at the current bet. The bet is taken when the spin starts.</p>
-              <h3>Bet</h3>
-              <p>− and + change the bet between paid rounds. The bet stays locked during a spin, autoplay, and free spins.</p>
-              <h3>Auto and Turbo</h3>
-              <p>
-                Auto waits a moment between spins. Turbo starts the next spin as soon as the last one finishes.
-                Press the active mode again to stop. Both modes also play free spins. Without them, press
-                Free spin for each one.
-              </p>
-              <h3>Collect</h3>
-              <p>
-                When the free spins end, play stops and the total is shown. Collect adds it to your credit
-                and returns to the paid game. Auto and Turbo resume only after you collect.
-              </p>
+              <h3>{{ t('guide.spin') }}</h3>
+              <p>{{ t('guide.spinBody') }}</p>
+              <h3>{{ t('guide.bet') }}</h3>
+              <p>{{ t('guide.betBody') }}</p>
+              <h3>{{ t('guide.autoTurbo') }}</h3>
+              <p>{{ t('guide.autoBody') }}</p>
+              <h3>{{ t('guide.collect') }}</h3>
+              <p>{{ t('guide.collectBody') }}</p>
             </section>
           </div>
         </div>
@@ -1191,6 +1218,36 @@ button:disabled {
   100% {
     transform: translateX(130%);
   }
+}
+
+.langs {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 7;
+  display: flex;
+  padding: 3px;
+  border: 1px solid rgba(226, 246, 255, 0.45);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(22, 48, 74, 0.78), rgba(6, 14, 28, 0.82));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.lang {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(214, 232, 248, 0.7);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.lang-on {
+  background: linear-gradient(180deg, #fff6d4, #e7b44c);
+  color: #3a2a08;
 }
 
 .guide-open {
