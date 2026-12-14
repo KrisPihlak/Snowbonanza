@@ -44,8 +44,8 @@ function listedBet(url: URL): number | null | undefined {
 async function topTen(db: WinsDatabase, bet: number | null) {
   const query =
     bet === null
-      ? `SELECT name, win, bet FROM wins ORDER BY win DESC, bet DESC, id DESC LIMIT ${topWinLimit}`
-      : `SELECT name, win, bet FROM wins WHERE bet = ? ORDER BY win DESC, bet DESC, id DESC LIMIT ${topWinLimit}`
+      ? `SELECT name, MAX(win) AS win, bet FROM wins GROUP BY name, bet ORDER BY win DESC, bet DESC LIMIT ${topWinLimit}`
+      : `SELECT name, MAX(win) AS win, bet FROM wins WHERE bet = ? GROUP BY name ORDER BY win DESC LIMIT ${topWinLimit}`
   const statement = db.prepare(query)
   const { results } = await (bet === null ? statement : statement.bind(bet)).all<{
     name: string
@@ -53,6 +53,26 @@ async function topTen(db: WinsDatabase, bet: number | null) {
     bet: number
   }>()
   return results ?? []
+}
+
+async function keepBest(db: WinsDatabase, entry: { name: string; win: number; bet: number }) {
+  const { results } = await db
+    .prepare('SELECT MAX(win) AS win FROM wins WHERE name = ? AND bet = ?')
+    .bind(entry.name, entry.bet)
+    .all<{ win: number | null }>()
+  const current = results?.[0]?.win
+  if (current == null) {
+    await db
+      .prepare('INSERT INTO wins (name, win, bet) VALUES (?, ?, ?)')
+      .bind(entry.name, entry.win, entry.bet)
+      .run()
+    return
+  }
+  if (entry.win <= current) return
+  await db
+    .prepare('UPDATE wins SET win = ? WHERE name = ? AND bet = ?')
+    .bind(entry.win, entry.name, entry.bet)
+    .run()
 }
 
 export async function handleWins(request: Request, db: WinsDatabase | undefined): Promise<Response> {
@@ -79,10 +99,7 @@ export async function handleWins(request: Request, db: WinsDatabase | undefined)
     }
     const entry = normalizeWin(body)
     if (!entry) return Response.json({ error: 'invalid win' }, { status: 400 })
-    await db
-      .prepare('INSERT INTO wins (name, win, bet) VALUES (?, ?, ?)')
-      .bind(entry.name, entry.win, entry.bet)
-      .run()
+    await keepBest(db, entry)
     return Response.json(await topTen(db, null))
   }
 

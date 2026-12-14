@@ -63,7 +63,7 @@ describe('accounts', () => {
     const probe = await handleAccount(new Request('https://snowbonanza.test/api/account'), db)
     expect(probe.status).toBe(204)
 
-    const created = await handleAccount(post({ action: 'create', name: 'Kris', code: '1234', balance: 25000 }), db)
+    const created = await handleAccount(post({ action: 'enter', name: 'Kris', code: '1234', balance: 25000 }), db)
     expect(created.status).toBe(200)
     const session = (await created.json()) as { name: string; token: string; balance: number }
     expect(session).toMatchObject({ name: 'Kris', balance: 25000 })
@@ -71,16 +71,11 @@ describe('accounts', () => {
     expect(db.rows[0]?.code_hash).toBe(await hashCode('1234'))
     expect(db.rows[0]?.code_hash).not.toContain('1234')
 
-    const again = await handleAccount(post({ action: 'create', name: 'Kris', code: '5678', balance: 1 }), db)
-    expect(again.status).toBe(409)
+    const wrong = await handleAccount(post({ action: 'enter', name: 'Kris', code: 'nope', balance: 1 }), db)
+    expect(wrong.status).toBe(401)
     expect(db.rows).toHaveLength(1)
 
-    const wrong = await handleAccount(post({ action: 'login', name: 'Kris', code: 'nope' }), db)
-    expect(wrong.status).toBe(401)
-    const missing = await handleAccount(post({ action: 'login', name: 'Ada', code: '1234' }), db)
-    expect(missing.status).toBe(401)
-
-    const loggedIn = await handleAccount(post({ action: 'login', name: 'Kris', code: '1234' }), db)
+    const loggedIn = await handleAccount(post({ action: 'enter', name: 'Kris', code: '1234', balance: 1 }), db)
     expect(await loggedIn.json()).toEqual(session)
 
     const saved = await handleAccount(post({ action: 'balance', token: session.token, balance: 18000 }), db)
@@ -91,7 +86,7 @@ describe('accounts', () => {
 
   it('rejects a short code and stays quiet when the database is missing', async () => {
     const db = memoryDb()
-    const rejected = await handleAccount(post({ action: 'create', name: 'Kris', code: '123', balance: 0 }), db)
+    const rejected = await handleAccount(post({ action: 'enter', name: 'Kris', code: '123', balance: 0 }), db)
     expect(rejected.status).toBe(400)
     expect(db.rows).toHaveLength(0)
 

@@ -42,12 +42,9 @@ export async function probeAccount(): Promise<boolean> {
   }
 }
 
-export async function createAccount(name: string, code: string, balance: number): Promise<AccountResult> {
-  return postAccount({ action: 'create', name, code, balance })
-}
-
-export async function loginAccount(name: string, code: string): Promise<AccountResult> {
-  return postAccount({ action: 'login', name, code })
+/** Logs in when the name and code match. Creates the account when the name is new. */
+export async function enterAccount(name: string, code: string, balance: number): Promise<AccountResult> {
+  return postAccount({ action: 'enter', name, code, balance })
 }
 
 export async function resumeAccount(token: string): Promise<AccountSession | null> {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import GameCanvas from './components/GameCanvas.vue'
-import { freeSpinsAwarded, maxFreeSpins, playRound, type RoundResult } from './game/bonus'
+import { freeSpinsAwarded, maxFreeSpins, maxWinMultiplier, playRound, type RoundResult } from './game/bonus'
 import { minimumClusterSize } from './game/clusters'
 import { gridSize } from './game/grid'
 import { createRandom, createSymbolSource, type SymbolSource } from './game/random'
@@ -20,8 +20,7 @@ import {
   type TopWin,
 } from './game/player'
 import {
-  createAccount,
-  loginAccount,
+  enterAccount,
   probeAccount,
   pushAccountBalance,
   resumeAccount,
@@ -163,6 +162,7 @@ const canDeposit = computed(() => panelsClear.value && !winsOpen.value && !guide
 
 const lowSymbols = payingSymbolIds.filter((id) => symbolTier(id) === 'low')
 const highSymbols = payingSymbolIds.filter((id) => symbolTier(id) === 'high')
+const premiumSymbols = payingSymbolIds.filter((id) => symbolTier(id) === 'premium')
 const maxCluster = gridSize.columns * gridSize.rows
 
 function payLines(symbol: SymbolId, bet: number) {
@@ -185,6 +185,23 @@ function payLines(symbol: SymbolId, bet: number) {
 
 const lowPays = computed(() => payLines('L1', session.value.bet))
 const highPays = computed(() => payLines('H1', session.value.bet))
+const premiumPays = computed(() => payLines('P1', session.value.bet))
+const featureLook = ref(false)
+const hitMaxWin = ref(false)
+let featureLookTimer: ReturnType<typeof setTimeout> | undefined
+
+watch(feature, (value) => {
+  canvas.value?.setFeature(value !== null)
+  if (value) {
+    if (featureLookTimer !== undefined) clearTimeout(featureLookTimer)
+    featureLook.value = true
+    return
+  }
+  if (!featureLook.value) return
+  featureLookTimer = setTimeout(() => {
+    featureLook.value = false
+  }, 700)
+})
 const scatterAwards = [4, 5, 6].map((count) => ({
   count: count === 6 ? '6+' : String(count),
   spins: freeSpinsAwarded(count),
@@ -311,16 +328,24 @@ function startFinale(total: number) {
 onBeforeUnmount(() => {
   clearAutoTimer()
   stopFinale()
+  if (featureLookTimer !== undefined) clearTimeout(featureLookTimer)
 })
 
 function showCascade(cascade: Cascade) {
   const before = stake.value
   if (!before || cascade.win <= 0) return
-  shownWin.value += cascade.win
+  const room = before.bet * maxWinMultiplier - shownWin.value
+  if (room <= 0) {
+    hitMaxWin.value = true
+    return
+  }
+  const paid = Math.min(cascade.win, room)
+  shownWin.value += paid
+  if (paid < cascade.win) hitMaxWin.value = true
   lastWin.value = shownWin.value
   multiplier.value = cascade.multiplier
   winSerial += 1
-  winPop.value = { id: winSerial, win: cascade.win, multiplier: cascade.multiplier }
+  winPop.value = { id: winSerial, win: paid, multiplier: cascade.multiplier }
   session.value = { ...before, balance: before.balance - before.bet + shownWin.value }
 }
 
@@ -353,6 +378,7 @@ async function onSpin() {
 
   phase.value = 'spinning'
   winPop.value = null
+  hitMaxWin.value = false
   lastWin.value = 0
   multiplier.value = 1
   const before = session.value
@@ -450,6 +476,7 @@ async function playFreeSpin() {
 }
 
 const noticeKicker = computed(() => {
+  if (notice.value?.kind === 'collect' && hitMaxWin.value) return t('notice.maxWinKicker')
   if (notice.value?.kind === 'collect') return t('notice.collectKicker')
   return t('notice.bonus')
 })
@@ -459,6 +486,7 @@ const noticeTitle = computed(() => {
   if (!current) return ''
   if (current.kind === 'start') return t('notice.startTitle', { count: current.count ?? 0 })
   if (current.kind === 'more') return t('notice.moreTitle', { count: current.count ?? 0 })
+  if (hitMaxWin.value) return t('notice.maxWinTitle')
   return t('notice.collectTitle')
 })
 
@@ -479,6 +507,7 @@ const noticeAction = computed(() => {
 })
 
 function offerCollect(round: RoundResult) {
+  if (round.maxWin) hitMaxWin.value = true
   notice.value = {
     kind: 'collect',
     win: round.totalWin,
@@ -545,23 +574,14 @@ function showAccountError(status: 'taken' | 'rejected' | 'invalid' | 'offline') 
     clearToken()
     return
   }
-  if (status === 'taken') bankError.value = t('bank.nameTaken')
-  else if (status === 'rejected') bankError.value = t('bank.rejected')
+  if (status === 'rejected' || status === 'taken') bankError.value = t('bank.rejected')
   else bankError.value = t('bank.invalidCode')
 }
 
 async function submitAccount() {
   const draft = accountDraft()
   if (!draft) return
-  const result = await createAccount(draft.name, draft.code, session.value.balance)
-  if (result.status === 'ok') applyAccount(result.session)
-  else showAccountError(result.status)
-}
-
-async function signIn() {
-  const draft = accountDraft()
-  if (!draft) return
-  const result = await loginAccount(draft.name, draft.code)
+  const result = await enterAccount(draft.name, draft.code, session.value.balance)
   if (result.status === 'ok') applyAccount(result.session)
   else showAccountError(result.status)
 }
@@ -662,6 +682,7 @@ function recover(before: Session) {
 function clearFeature() {
   pendingRound.value = null
   feature.value = null
+  hitMaxWin.value = false
   notice.value = null
   scatterFind.value = null
   stake.value = null
@@ -675,8 +696,9 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="app">
+  <div class="app" :class="{ 'feature-on': featureLook, 'feature-out': featureLook && !feature }">
     <div class="stage">
+      <div v-if="featureLook" class="feature-sky" data-testid="feature-sky" aria-hidden="true"></div>
       <button
         type="button"
         v-show="!guideOpen"
@@ -807,7 +829,10 @@ onMounted(() => {
       <div
         v-if="notice"
         class="notice"
-        :class="{ 'notice-finale': notice.kind === 'collect' }"
+        :class="{
+          'notice-finale': notice.kind === 'collect',
+          'notice-max': notice.kind === 'collect' && hitMaxWin,
+        }"
         data-testid="feature-notice"
         role="dialog"
         aria-modal="true"
@@ -912,6 +937,22 @@ onMounted(() => {
                   </tbody>
                 </table>
               </article>
+              <article class="pay-group pay-premium">
+                <div class="pay-icons">
+                  <figure v-for="id in premiumSymbols" :key="id">
+                    <img :src="symbolStyle[id].src" :alt="t(`symbols.${id}`)" />
+                    <figcaption>{{ t(`symbols.${id}`) }}</figcaption>
+                  </figure>
+                </div>
+                <table>
+                  <tbody>
+                    <tr v-for="line in premiumPays" :key="line.count">
+                      <th scope="row">{{ line.count }}</th>
+                      <td>{{ line.amount }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </article>
               <article class="pay-group pay-scatter">
                 <div class="pay-icons">
                   <figure>
@@ -963,7 +1004,7 @@ onMounted(() => {
                     rounds: credits(publishedSample.rounds),
                     seeds: publishedSample.seeds,
                     perSeed: credits(publishedSample.roundsPerSeed),
-                    bet: credits(publishedSample.bet),
+                    bet: money(publishedSample.bet),
                     rtp: percent(publishedSample.averageReturn),
                     low: percent(publishedSample.lowestReturn),
                     high: percent(publishedSample.highestReturn),
@@ -980,6 +1021,7 @@ onMounted(() => {
                     total: weightTotal,
                     low: symbolShare('L1'),
                     high: symbolShare('H1'),
+                    premium: symbolShare('P1'),
                     scatter: symbolShare('S'),
                   })
                 }}
@@ -1029,7 +1071,11 @@ onMounted(() => {
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="(entry, index) in boardRows" :key="`${entry.name}-${entry.win}-${entry.bet}-${index}`">
+                <tr
+                  v-for="(entry, index) in boardRows"
+                  :key="`${entry.name}-${entry.win}-${entry.bet}-${index}`"
+                  :class="{ 'win-max': entry.bet > 0 && entry.win >= entry.bet * maxWinMultiplier }"
+                >
                   <td>{{ entry.name }}</td>
                   <td>{{ money(entry.win) }}</td>
                   <td>{{ money(entry.bet) }}</td>
@@ -1059,10 +1105,7 @@ onMounted(() => {
           </label>
           <p class="notice-detail">{{ t('bank.accountHint') }}</p>
           <p v-if="bankError" class="bank-error" data-testid="bank-error">{{ bankError }}</p>
-          <button type="submit" class="spin" data-testid="account-create">{{ t('bank.create') }}</button>
-          <button type="button" class="bank-close" data-testid="account-login" @click="signIn">
-            {{ t('bank.login') }}
-          </button>
+          <button type="submit" class="spin" data-testid="account-continue">{{ t('bank.continue') }}</button>
         </form>
       </div>
       <div v-else-if="needsName" class="notice bank" data-testid="bank">
@@ -1133,6 +1176,48 @@ body,
   flex: 1;
   flex-direction: column;
   min-height: 0;
+}
+
+.feature-on {
+  background: #14081f;
+}
+
+.feature-sky {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(120, 255, 196, 0.42), transparent 46%),
+    radial-gradient(ellipse at 12% 80%, rgba(150, 70, 255, 0.38), transparent 42%),
+    radial-gradient(ellipse at 88% 72%, rgba(255, 196, 80, 0.28), transparent 36%),
+    linear-gradient(180deg, rgba(48, 12, 82, 0.28), rgba(6, 10, 28, 0.05) 42%, rgba(28, 8, 48, 0.34));
+  animation: feature-in 700ms ease;
+}
+
+.feature-out .feature-sky {
+  animation: feature-out 700ms ease forwards;
+}
+
+.feature-sky::before,
+.feature-sky::after {
+  content: '';
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(255, 236, 170, 0.8);
+  transform: rotate(45deg);
+  box-shadow: 0 0 18px rgba(160, 255, 220, 0.8);
+}
+
+.feature-sky::before {
+  top: 18%;
+  left: 12%;
+}
+
+.feature-sky::after {
+  right: 14%;
+  bottom: 28%;
 }
 
 .win-pop {
@@ -1220,6 +1305,16 @@ body,
   align-items: center;
   justify-content: center;
   background: rgba(4, 10, 20, 0.55);
+}
+
+.notice-max .notice-card {
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(255, 214, 90, 0.45), transparent 48%),
+    linear-gradient(180deg, rgba(72, 36, 8, 0.97), rgba(18, 8, 28, 0.97));
+  border-color: rgba(255, 220, 120, 0.9);
+  box-shadow:
+    0 0 0 6px rgba(255, 190, 60, 0.22),
+    0 0 64px rgba(255, 196, 70, 0.55);
 }
 
 .notice-card {
@@ -1606,6 +1701,26 @@ button:disabled {
   }
 }
 
+@keyframes feature-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes feature-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
 @keyframes sheen {
   0%,
   58% {
@@ -1759,6 +1874,23 @@ button:disabled {
   color: #ffe7a8;
   font-family: Cinzel, Georgia, serif;
   font-size: 18px;
+}
+
+.win-max td {
+  background: rgba(255, 196, 70, 0.14);
+  color: #fff1c2;
+}
+
+.win-max td:first-child::after {
+  content: 'MAX';
+  margin-left: 8px;
+  color: #3a2a08;
+  background: linear-gradient(180deg, #fff6d4, #e7b44c);
+  border-radius: 999px;
+  padding: 2px 6px;
+  font-family: Outfit, 'Segoe UI', sans-serif;
+  font-size: 10px;
+  letter-spacing: 0.12em;
 }
 
 .guide-open {

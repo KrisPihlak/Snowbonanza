@@ -18,12 +18,30 @@ function memoryDb(): WinsDatabase & { rows: { name: string; win: number; bet: nu
                   bet: Number(values[2]),
                 })
               }
+              if (query.startsWith('UPDATE')) {
+                for (const row of rows) {
+                  if (row.name === String(values[1]) && row.bet === Number(values[2])) row.win = Number(values[0])
+                }
+              }
             },
             async all<T>() {
-              const filtered = query.includes('WHERE bet = ?')
+              if (query.startsWith('SELECT MAX(win)')) {
+                const found = rows.filter(
+                  (row) => row.name === String(values[0]) && row.bet === Number(values[1]),
+                )
+                const best = found.reduce((max, row) => Math.max(max, row.win), 0)
+                return { results: [{ win: found.length === 0 ? null : best }] as T[] }
+              }
+              const matching = query.includes('WHERE bet = ?')
                 ? rows.filter((row) => row.bet === Number(values[0]))
                 : rows
-              const results = [...filtered].sort((a, b) => b.win - a.win || b.bet - a.bet).slice(0, 10)
+              const grouped = new Map<string, { name: string; win: number; bet: number }>()
+              for (const row of matching) {
+                const key = query.includes('GROUP BY name, bet') ? `${row.name}\0${row.bet}` : row.name
+                const current = grouped.get(key)
+                if (!current || row.win > current.win) grouped.set(key, { ...row })
+              }
+              const results = [...grouped.values()].sort((a, b) => b.win - a.win || b.bet - a.bet).slice(0, 10)
               return { results: results as T[] }
             },
           }
@@ -72,6 +90,23 @@ describe('shared wins', () => {
 
     const rejected = await handleWins(new Request('https://snowbonanza.test/api/wins?bet=15'), db)
     expect(rejected.status).toBe(400)
+
+    await handleWins(
+      new Request('https://snowbonanza.test/api/wins', {
+        method: 'POST',
+        body: JSON.stringify({ name: 'Kris', win: 100, bet: 20 }),
+      }),
+      db,
+    )
+    await handleWins(
+      new Request('https://snowbonanza.test/api/wins', {
+        method: 'POST',
+        body: JSON.stringify({ name: 'Kris', win: 900, bet: 20 }),
+      }),
+      db,
+    )
+    const best = await handleWins(new Request('https://snowbonanza.test/api/wins?bet=20'), db)
+    expect(await best.json()).toEqual([{ name: 'Kris', win: 900, bet: 20 }])
   })
 
   it('rejects a blank name and stays quiet when the database is missing', async () => {

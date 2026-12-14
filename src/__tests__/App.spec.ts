@@ -67,6 +67,7 @@ vi.mock('pixi.js', () => {
   class Sprite {
     width = 0
     height = 0
+    tint = 0xffffff
   }
 
   const Assets = {
@@ -244,9 +245,10 @@ describe('App', () => {
     await wrapper.get('[data-testid="guide-tab-rules"]').trigger('click')
     expect(guide.text()).toContain('5 or more')
     expect(guide.text()).toContain('play money')
-    expect(guide.text()).toContain('92.9%')
-    expect(guide.text()).toContain('once every 116')
-    expect(guide.text()).toContain('13.5%')
+    expect(guide.text()).toContain('98.2%')
+    expect(guide.text()).toContain('once every 103')
+    expect(guide.text()).toContain('19.5%')
+    expect(guide.text()).toContain('1.8%')
 
     await wrapper.get('[data-testid="guide-tab-controls"]').trigger('click')
     expect(guide.text()).toContain('Turbo')
@@ -477,16 +479,13 @@ describe('App', () => {
           token?: string
           balance?: number
         }
-        if (body.action === 'create' && body.name && body.code) {
-          if (accounts.has(body.name)) return Response.json({ error: 'name taken' }, { status: 409 })
+        if (body.action === 'enter' && body.name && body.code) {
+          const saved = accounts.get(body.name)
+          if (saved && saved.code !== body.code) return Response.json({ error: 'rejected' }, { status: 401 })
+          if (saved) return Response.json({ name: saved.name, token: saved.token, balance: saved.balance })
           const session = { name: body.name, code: body.code, token: 'token-token-token', balance: body.balance ?? 0 }
           accounts.set(body.name, session)
           return Response.json({ name: session.name, token: session.token, balance: session.balance })
-        }
-        if (body.action === 'login' && body.name && body.code) {
-          const saved = accounts.get(body.name)
-          if (!saved || saved.code !== body.code) return Response.json({ error: 'rejected' }, { status: 401 })
-          return Response.json({ name: saved.name, token: saved.token, balance: saved.balance })
         }
         if (body.action === 'resume' && body.token) {
           const saved = [...accounts.values()].find((account) => account.token === body.token)
@@ -510,12 +509,8 @@ describe('App', () => {
       await flushPromises()
 
       expect(wrapper.find('[data-testid="account-code"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="account-continue"]').text()).toBe('Continue')
       await wrapper.get('[data-testid="player-name"]').setValue('Kris')
-      await wrapper.get('[data-testid="account-code"]').setValue('nope')
-      await wrapper.get('[data-testid="account-login"]').trigger('click')
-      await flushPromises()
-      expect(wrapper.get('[data-testid="bank-error"]').text()).toContain('do not match')
-
       await wrapper.get('[data-testid="account-code"]').setValue('1234')
       await wrapper.get('[data-testid="bank"] form').trigger('submit')
       await flushPromises()
@@ -525,7 +520,23 @@ describe('App', () => {
       expect(localStorage.getItem('snowbonanza-token')).toBe('token-token-token')
       wrapper.unmount()
 
+      localStorage.removeItem('snowbonanza-token')
       localStorage.setItem('snowbonanza-balance', '0')
+      const returning = mountWith(quiet())
+      await flushPromises()
+      await returning.get('[data-testid="player-name"]').setValue('Kris')
+      await returning.get('[data-testid="account-code"]').setValue('nope')
+      await returning.get('[data-testid="bank"] form').trigger('submit')
+      await flushPromises()
+      expect(returning.get('[data-testid="bank-error"]').text()).toContain('do not match')
+
+      await returning.get('[data-testid="account-code"]').setValue('1234')
+      await returning.get('[data-testid="bank"] form').trigger('submit')
+      await flushPromises()
+      expect(returning.find('[data-testid="bank"]').exists()).toBe(false)
+      expect(returning.get('[data-testid="balance"]').text()).toContain('€250.00')
+      returning.unmount()
+
       const again = mountWith(quiet())
       await flushPromises()
       expect(again.find('[data-testid="account-code"]').exists()).toBe(false)

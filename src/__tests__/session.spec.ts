@@ -3,14 +3,15 @@ import { betLevels, createSession, deposit, eurosToCents, formatEuros, settle, s
 import { clusterWin, payoutHundredths } from '../game/symbols'
 
 describe('payouts', () => {
-  it('pays the low and high bands in whole credits', () => {
+  it('pays the low, high, and reindeer bands', () => {
     expect(payoutHundredths('L1', 4)).toBe(0)
-    expect(payoutHundredths('L2', 5)).toBe(180)
-    expect(payoutHundredths('L3', 12)).toBe(4370)
-    expect(payoutHundredths('H1', 5)).toBe(690)
-    expect(payoutHundredths('H4', 30)).toBe(17470)
-    expect(clusterWin('L1', 5, 10)).toBe(18)
-    expect(clusterWin('H1', 5, 40)).toBe(276)
+    expect(payoutHundredths('L2', 5)).toBe(52)
+    expect(payoutHundredths('L3', 12)).toBe(1288)
+    expect(payoutHundredths('H1', 5)).toBe(164)
+    expect(payoutHundredths('P1', 5)).toBe(460)
+    expect(payoutHundredths('H4', 30)).toBe(4417)
+    expect(clusterWin('L1', 5, 10)).toBe(5)
+    expect(clusterWin('H1', 5, 40)).toBe(66)
   })
 })
 

@@ -28,6 +28,7 @@ const en = {
     H2: 'Fox',
     H3: 'Owl',
     H4: 'Bear',
+    P1: 'Reindeer',
     S: 'Aurora',
   },
   scatter: {
@@ -48,10 +49,7 @@ const en = {
     accountTitle: 'Use this game on another device',
     accountHint: 'Choose a code of at least 4 characters. The same name and code bring this balance with you.',
     codeLabel: 'Code',
-    create: 'Create',
-    login: 'Log in',
     invalidCode: 'Use 4 to 32 characters.',
-    nameTaken: 'That name is already in use.',
     rejected: 'That name and code do not match.',
     close: 'Close',
     boardTitle: 'Top wins',
@@ -74,6 +72,8 @@ const en = {
     collectTitle: 'Free spins complete',
     collectDetail: 'Win {amount}',
     collect: 'Collect',
+    maxWinKicker: 'Max win',
+    maxWinTitle: '2000×',
   },
   guide: {
     title: 'Game guide',
@@ -97,7 +97,7 @@ const en = {
     freeSpinsBody:
       'Auroras stay on the grid through the tumbles and are counted when the spin settles. 4 award 20 free spins, 5 award 25, and 6 or more award 30. The same count can award more free spins during the feature. The feature stops at {max} free spins.',
     multiplierBody:
-      'The bonus starts at 5×. Each winning tumble adds 1 to the multiplier, and that multiplier carries into the next free spin. A win is the cluster pay times the multiplier.',
+      'The bonus starts at 5×. Each winning tumble adds 1 to the multiplier, and that multiplier carries into the next free spin. A win is the cluster pay times the multiplier. A round pays at most 2000× the bet.',
     creditsBody:
       'You play with the amount you deposit. Bets are {bets}. This is play money: nothing is charged and nothing can be withdrawn.',
     sample: 'Measured return',
@@ -105,7 +105,7 @@ const en = {
       '{rounds} simulated rounds — {seeds} seeds of {perSeed}, at a bet of {bet} — returned {rtp} of the stake on average. Those seeds landed between {low} and {high}. About {hit} of paid spins won anything, and free spins came about once every {bonus} paid spins. The largest win in the sample was {max}× the bet. A short session can sit well above or below the average. This is an automated check of this model, not a report from a gaming lab.',
     odds: 'Symbol odds',
     oddsBody:
-      'Each new symbol is drawn from a bag of {total} weights. Each low symbol is {low} of that bag, each animal is {high}, and the aurora is {scatter}.',
+      'Each new symbol is drawn from a bag of {total} weights. Each low symbol is {low} of that bag, each animal is {high}, the reindeer is {premium}, and the aurora is {scatter}. The draw does not depend on the balance or on earlier results.',
     spin: 'Spin',
     bet: 'Bet',
     autoTurbo: 'Auto and Turbo',
@@ -146,6 +146,7 @@ const et: typeof en = {
     H2: 'Rebane',
     H3: 'Öökull',
     H4: 'Karu',
+    P1: 'Põhjapõder',
     S: 'Virmalised',
   },
   scatter: { bonus: 'Boonus' },
@@ -164,10 +165,7 @@ const et: typeof en = {
     accountTitle: 'Kasuta mängu teises seadmes',
     accountHint: 'Vali vähemalt 4-märgiline kood. Sama nimi ja kood toovad selle saldo kaasa.',
     codeLabel: 'Kood',
-    create: 'Loo',
-    login: 'Logi sisse',
     invalidCode: 'Kasuta 4 kuni 32 märki.',
-    nameTaken: 'See nimi on juba kasutusel.',
     rejected: 'See nimi ja kood ei klapi.',
     close: 'Sulge',
     boardTitle: 'Suurimad võidud',
@@ -190,6 +188,8 @@ const et: typeof en = {
     collectTitle: 'Tasuta keerutused on läbi',
     collectDetail: 'Võit {amount}',
     collect: 'Võta',
+    maxWinKicker: 'Maksimumvõit',
+    maxWinTitle: '2000×',
   },
   guide: {
     title: 'Mängujuhend',
@@ -213,7 +213,7 @@ const et: typeof en = {
     freeSpinsBody:
       'Virmalised jäävad kukkumiste ajal väljakule ja loetakse, kui keerutus peatub. 4 annab 20 tasuta keerutust, 5 annab 25 ja 6 või enam annab 30. Sama arv võib boonuse ajal anda veel tasuta keerutusi. Boonus lõpeb {max} tasuta keerutusel.',
     multiplierBody:
-      'Boonus algab 5× pealt. Iga võitev kukkumine lisab kordajale 1 ja see kordaja kandub järgmisse tasuta keerutusse. Võit on kobara väljamakse korda kordaja.',
+      'Boonus algab 5× pealt. Iga võitev kukkumine lisab kordajale 1 ja see kordaja kandub järgmisse tasuta keerutusse. Võit on kobara väljamakse korda kordaja. Üks voor maksab kõige rohkem 2000× panuse.',
     creditsBody:
       'Mängid summaga, mille ise sisse maksad. Panused on {bets}. See on mänguraha: midagi ei võeta ja raha ei saa välja võtta.',
     sample: 'Mõõdetud tootlus',
@@ -221,7 +221,7 @@ const et: typeof en = {
       '{rounds} simuleeritud vooru — {seeds} seemet, igaüks {perSeed} vooru, panusega {bet} — tagastas keskmiselt {rtp} panusest. Need seemned jäid vahemikku {low} kuni {high}. Umbes {hit} tasulistest keerutustest võitis midagi ja tasuta keerutused tulid umbes iga {bonus} tasulise keerutuse järel. Suurim võit selles valimis oli {max}× panus. Lühike mäng võib jääda keskmisest selgelt kõrgemale või madalamale. See on selle mudeli automaatne kontroll, mitte mängulabori aruanne.',
     odds: 'Sümbolite tõenäosus',
     oddsBody:
-      'Iga uus sümbol tõmmatakse kotist, mille kaalude summa on {total}. Iga madal sümbol on sellest kotist {low}, iga loom {high} ja virmalised {scatter}.',
+      'Iga uus sümbol tõmmatakse kotist, mille kaalude summa on {total}. Iga madal sümbol on sellest kotist {low}, iga loom {high}, põhjapõder {premium} ja virmalised {scatter}. Tõmme ei sõltu saldost ega varasematest tulemustest.',
     spin: 'Keerutus',
     bet: 'Panus',
     autoTurbo: 'Auto ja Turbo',
@@ -262,6 +262,7 @@ const fi: typeof en = {
     H2: 'Kettu',
     H3: 'Pöllö',
     H4: 'Karhu',
+    P1: 'Poro',
     S: 'Revontuli',
   },
   scatter: { bonus: 'Bonus' },
@@ -280,10 +281,7 @@ const fi: typeof en = {
     accountTitle: 'Käytä peliä toisella laitteella',
     accountHint: 'Valitse vähintään 4 merkin koodi. Sama nimi ja koodi tuovat tämän saldon mukana.',
     codeLabel: 'Koodi',
-    create: 'Luo',
-    login: 'Kirjaudu',
     invalidCode: 'Käytä 4–32 merkkiä.',
-    nameTaken: 'Tämä nimi on jo käytössä.',
     rejected: 'Nimi ja koodi eivät täsmää.',
     close: 'Sulje',
     boardTitle: 'Suurimmat voitot',
@@ -306,6 +304,8 @@ const fi: typeof en = {
     collectTitle: 'Ilmaiskierrokset päättyivät',
     collectDetail: 'Voitto {amount}',
     collect: 'Kerää',
+    maxWinKicker: 'Maksimivoitto',
+    maxWinTitle: '2000×',
   },
   guide: {
     title: 'Peliopas',
@@ -329,7 +329,7 @@ const fi: typeof en = {
     freeSpinsBody:
       'Revontulet pysyvät ruudukossa putoamisten ajan ja lasketaan, kun kierros pysähtyy. 4 antaa 20 ilmaiskierrosta, 5 antaa 25 ja 6 tai useampi antaa 30. Sama määrä voi antaa lisää ilmaiskierroksia ominaisuuden aikana. Ominaisuus päättyy {max} ilmaiskierrokseen.',
     multiplierBody:
-      'Bonus alkaa kertoimesta 5×. Jokainen voittava putoaminen lisää kertoimeen 1, ja kerroin siirtyy seuraavaan ilmaiskierrokseen. Voitto on rykelmän voitto kertaa kerroin.',
+      'Bonus alkaa kertoimesta 5×. Jokainen voittava putoaminen lisää kertoimeen 1, ja kerroin siirtyy seuraavaan ilmaiskierrokseen. Voitto on rykelmän voitto kertaa kerroin. Kierros maksaa enintään 2000× panoksen.',
     creditsBody:
       'Pelaat summalla, jonka talletat itse. Panokset ovat {bets}. Tämä on leikkirahaa: mitään ei veloiteta eikä rahaa voi nostaa.',
     sample: 'Mitattu palautus',
@@ -337,7 +337,7 @@ const fi: typeof en = {
       '{rounds} simuloitua kierrosta — {seeds} siementä, kukin {perSeed} kierrosta, panoksella {bet} — palautti keskimäärin {rtp} panoksesta. Siemenet osuivat välille {low}–{high}. Noin {hit} maksullisista kierroksista voitti jotain, ja ilmaiskierrokset tulivat noin joka {bonus}. maksullisella kierroksella. Suurin voitto otoksessa oli {max}× panos. Lyhyt peli voi jäädä selvästi keskiarvon ylä- tai alapuolelle. Tämä on tämän mallin automaattinen tarkistus, ei pelilaboratorion raportti.',
     odds: 'Symbolien todennäköisyys',
     oddsBody:
-      'Jokainen uusi symboli nostetaan pussista, jonka painojen summa on {total}. Jokainen matala symboli on siitä {low}, jokainen eläin {high} ja revontuli {scatter}.',
+      'Jokainen uusi symboli nostetaan pussista, jonka painojen summa on {total}. Jokainen matala symboli on siitä {low}, jokainen eläin {high}, poro {premium} ja revontuli {scatter}. Nosto ei riipu saldosta eikä aiemmista tuloksista.',
     spin: 'Kierros',
     bet: 'Panos',
     autoTurbo: 'Auto ja Turbo',

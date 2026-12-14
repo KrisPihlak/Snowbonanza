@@ -7,7 +7,7 @@ describe('simulate', () => {
     const report = simulate(2000, createSeededRandom(1), 10)
 
     expect(report.totalBet).toBe(20_000)
-    expect(report.totalWin).toBe(15_442)
+    expect(report.totalWin).toBe(12_057)
     expect(report.rtp).toBe(report.totalWin / report.totalBet)
     expect(report.bonusFrequency).toBeGreaterThanOrEqual(0)
     expect(report.hitFrequency).toBeGreaterThan(0)

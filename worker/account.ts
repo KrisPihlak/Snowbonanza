@@ -82,14 +82,13 @@ export async function handleAccount(request: Request, db: WinsDatabase | undefin
   if (!body || typeof body !== 'object') return Response.json({ error: 'invalid account' }, { status: 400 })
 
   const record = body as { action?: unknown; name?: unknown; code?: unknown; token?: unknown; balance?: unknown }
-  if (record.action === 'create') return create(db, record)
-  if (record.action === 'login') return login(db, record)
+  if (record.action === 'enter') return enter(db, record)
   if (record.action === 'resume') return resume(db, record.token)
   if (record.action === 'balance') return updateBalance(db, record.token, record.balance)
   return Response.json({ error: 'invalid account' }, { status: 400 })
 }
 
-async function create(
+async function enter(
   db: WinsDatabase,
   record: { name?: unknown; code?: unknown; balance?: unknown },
 ): Promise<Response> {
@@ -104,32 +103,19 @@ async function create(
   }
 
   const name = record.name.trim()
-  if (await findByName(db, name)) return Response.json({ error: 'name taken' }, { status: 409 })
+  const codeHash = await hashCode(record.code)
+  const existing = await findByName(db, name)
+  if (existing) {
+    if (existing.code_hash !== codeHash) return Response.json({ error: 'rejected' }, { status: 401 })
+    return json({ name: existing.name, token: existing.token, balance: existing.balance })
+  }
 
   const session = { name, token: newToken(), balance: record.balance }
   await db
     .prepare('INSERT INTO accounts (name, code_hash, token, balance) VALUES (?, ?, ?, ?)')
-    .bind(name, await hashCode(record.code), session.token, session.balance)
+    .bind(name, codeHash, session.token, session.balance)
     .run()
   return json(session)
-}
-
-async function login(
-  db: WinsDatabase,
-  record: { name?: unknown; code?: unknown },
-): Promise<Response> {
-  if (typeof record.name !== 'string' || !validAccountName(record.name)) {
-    return Response.json({ error: 'invalid account' }, { status: 400 })
-  }
-  if (typeof record.code !== 'string' || !validAccountCode(record.code)) {
-    return Response.json({ error: 'invalid account' }, { status: 400 })
-  }
-
-  const row = await findByName(db, record.name.trim())
-  if (!row || row.code_hash !== (await hashCode(record.code))) {
-    return Response.json({ error: 'rejected' }, { status: 401 })
-  }
-  return json({ name: row.name, token: row.token, balance: row.balance })
 }
 
 async function resume(db: WinsDatabase, token: unknown): Promise<Response> {

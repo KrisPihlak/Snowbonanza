@@ -11,14 +11,22 @@ const balanceKey = 'snowbonanza-balance'
 const winsKey = 'snowbonanza-wins'
 const tokenKey = 'snowbonanza-token'
 
+function bestByPlayerAndBet(entries: readonly TopWin[]): TopWin[] {
+  const best = new Map<string, TopWin>()
+  for (const entry of entries) {
+    const key = `${entry.name}\0${entry.bet}`
+    const current = best.get(key)
+    if (!current || entry.win > current.win) best.set(key, { ...entry })
+  }
+  return [...best.values()].sort((a, b) => b.win - a.win || b.bet - a.bet)
+}
+
 export function rememberWin(entries: readonly TopWin[], entry: TopWin): TopWin[] {
   const name = entry.name.trim()
   if (name === '' || !Number.isInteger(entry.win) || entry.win <= 0) return [...entries]
   if (!Number.isInteger(entry.bet) || entry.bet <= 0) return [...entries]
 
-  return [...entries, { name, win: entry.win, bet: entry.bet }]
-    .sort((a, b) => b.win - a.win || b.bet - a.bet)
-    .slice(0, topWinLimit)
+  return bestByPlayerAndBet([...entries, { name, win: entry.win, bet: entry.bet }]).slice(0, topWinLimit)
 }
 
 export function readPlayerName(): string {
@@ -77,8 +85,9 @@ export function readTopWins(): TopWin[] {
 }
 
 export function filterTopWins(entries: readonly TopWin[], bet: number | null): TopWin[] {
-  const matching = bet === null ? entries : entries.filter((entry) => entry.bet === bet)
-  return [...matching].sort((a, b) => b.win - a.win || b.bet - a.bet).slice(0, topWinLimit)
+  const best = bestByPlayerAndBet(entries)
+  const matching = bet === null ? best : best.filter((entry) => entry.bet === bet)
+  return matching.slice(0, topWinLimit)
 }
 
 export function readToken(): string {

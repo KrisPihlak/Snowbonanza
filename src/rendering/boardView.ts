@@ -60,6 +60,21 @@ function createField(bounds: { x: number; y: number; width: number; height: numb
   return field
 }
 
+function createFeatureWash(bounds: { x: number; y: number; width: number; height: number }): Graphics {
+  const pad = 28
+  const x = bounds.x - pad
+  const y = bounds.y - pad
+  const width = bounds.width + pad * 2
+  const height = bounds.height + pad * 2
+  return new Graphics()
+    .roundRect(x, y, width, height, 34)
+    .fill({ color: 0x3a1468, alpha: 0.28 })
+    .roundRect(x + 10, y + 10, width - 20, height - 20, 28)
+    .stroke({ width: 3, color: 0xffd56a, alpha: 0.85 })
+    .roundRect(x - 8, y - 8, width + 16, height + 16, 40)
+    .stroke({ width: 10, color: 0x7d6bff, alpha: 0.35 })
+}
+
 function createShadow(): Graphics {
   const shadow = new Graphics()
   const layers = [
@@ -149,6 +164,8 @@ export class BoardView {
 
   private readonly symbols = new Container()
   private readonly halo: Graphics
+  private readonly featureWash: Graphics
+  private featureOn = false
   private cells: Container[][] = []
   private token = 0
   private stops: Array<() => void> = []
@@ -160,14 +177,22 @@ export class BoardView {
     this.symbols.mask = mask
     this.symbols.addChild(mask)
     this.halo = createHalo(bounds)
-    this.root.addChild(this.halo, createField(bounds), createTitle(), createTitleRule(), this.symbols)
+    this.featureWash = createFeatureWash(bounds)
+    this.featureWash.alpha = 0
+    this.root.addChild(this.halo, createField(bounds), this.featureWash, createTitle(), createTitleRule(), this.symbols)
+  }
+
+  /** Aurora light on the sheet while free spins are running. The base look returns when this is off. */
+  setFeature(active: boolean) {
+    this.featureOn = active
+    this.featureWash.alpha = active ? 1 : 0
   }
 
   /** A slow breath on the ice frame so the cabinet never sits still. */
   pulseFrame(deltaMS: number) {
     this.glowTime += deltaMS
-    const wave = 0.5 + 0.5 * Math.sin(this.glowTime / 900)
-    this.halo.alpha = 0.45 + wave * 0.55
+    const wave = 0.5 + 0.5 * Math.sin(this.glowTime / (this.featureOn ? 520 : 900))
+    this.halo.alpha = this.featureOn ? 0.75 + wave * 0.25 : 0.45 + wave * 0.55
   }
 
   showGrid(grid: Grid) {

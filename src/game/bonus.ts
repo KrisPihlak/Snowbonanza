@@ -19,11 +19,16 @@ export function freeSpinsAwarded(scatterCount: number): number {
 /** The feature opens at 5×. Winning cascades raise it, and it does not reset between spins. */
 const featureMultiplierStart = 5
 
+/** A round pays at most this many times the bet. The cap is part of the model. */
+export const maxWinMultiplier = 2000
+
 export interface RoundResult {
   bet: number
   base: SpinResult
   freeSpins: SpinResult[]
   totalWin: number
+  /** True when the round reached the declared ceiling. */
+  maxWin: boolean
 }
 
 /**
@@ -50,6 +55,7 @@ export function playRound(source: SymbolSource, bet: number): RoundResult {
     )
   }
 
-  const totalWin = freeSpins.reduce((sum, result) => sum + result.totalWin, base.totalWin)
-  return { bet, base, freeSpins, totalWin }
+  const raw = freeSpins.reduce((sum, result) => sum + result.totalWin, base.totalWin)
+  const ceiling = bet * maxWinMultiplier
+  return { bet, base, freeSpins, totalWin: Math.min(raw, ceiling), maxWin: raw >= ceiling }
 }

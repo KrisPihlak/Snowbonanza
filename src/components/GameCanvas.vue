@@ -13,6 +13,7 @@ const host = ref<HTMLElement | null>(null)
 
 let app: Application | null = null
 let board: BoardView | null = null
+let sceneSprite: Sprite | null = null
 let resizeObserver: ResizeObserver | null = null
 let onResize: ((width: number, height: number) => void) | null = null
 let onIdle: (() => void) | null = null
@@ -70,6 +71,10 @@ defineExpose({
     if (!board || !app || cells.length === 0) return Promise.resolve()
     return board.revealScatters(app.ticker, cells, onHit)
   },
+  setFeature(active: boolean) {
+    board?.setFeature(active)
+    if (sceneSprite) sceneSprite.tint = active ? 0xb9a6ff : 0xffffff
+  },
 })
 
 onMounted(async () => {
@@ -105,6 +110,7 @@ onMounted(async () => {
 
   const view = new BoardView()
   const backdrop = createBackdrop(pixi.screen.width, pixi.screen.height)
+  sceneSprite = backdrop.scene
   pixi.stage.addChild(backdrop.view, view.root)
   placeBoard(view.root, hostEl, pixi.screen.width, pixi.screen.height)
 
