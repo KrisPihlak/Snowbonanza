@@ -1,0 +1,335 @@
+import { describe, it, expect, vi } from 'vitest'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import App from '../App.vue'
+import { gridSize } from '../game/grid'
+import type { SymbolSource } from '../game/random'
+import { clusterWin, type SymbolId } from '../game/symbols'
+
+vi.stubGlobal(
+  'ResizeObserver',
+  class {
+    observe() {}
+    disconnect() {}
+    unobserve() {}
+  },
+)
+
+vi.mock('pixi.js', () => {
+  class Container {
+    alpha = 1
+    mask: unknown = null
+    scale = { set() {} }
+    position = {
+      x: 0,
+      y: 0,
+      set(x: number, y: number) {
+        this.x = x
+        this.y = y
+      },
+    }
+    pivot = { set() {} }
+
+    addChild() {
+      return this
+    }
+
+    addChildAt() {
+      return this
+    }
+
+    destroy() {}
+  }
+
+  class Graphics {
+    rect() {
+      return this
+    }
+
+    roundRect() {
+      return this
+    }
+
+    fill() {
+      return this
+    }
+
+    stroke() {
+      return this
+    }
+  }
+
+  class Text {
+    position = { set() {} }
+  }
+
+  class Sprite {
+    width = 0
+    height = 0
+  }
+
+  const Assets = {
+    add() {},
+    async load() {
+      return {}
+    },
+    get() {
+      return {}
+    },
+  }
+
+  class Ticker {
+    deltaMS = 10_000
+
+    add(listener: (ticker: Ticker) => void) {
+      listener(this)
+    }
+
+    remove() {}
+  }
+
+  class Application {
+    canvas = document.createElement('canvas')
+    stage = new Container()
+    screen = { width: 1280, height: 720 }
+    renderer = { on() {}, off() {} }
+    ticker = new Ticker()
+
+    async init() {}
+
+    destroy() {}
+
+    queueResize() {}
+  }
+
+  return { Application, Assets, Container, Graphics, Sprite, Text }
+})
+
+function checker(column: number, row: number): SymbolId {
+  return (column + row) % 2 === 0 ? 'L1' : 'L2'
+}
+
+function fillOrder(symbolAt: (column: number, row: number) => SymbolId): SymbolId[] {
+  const symbols: SymbolId[] = []
+  for (let column = 0; column < gridSize.columns; column++) {
+    for (let row = 0; row < gridSize.rows; row++) symbols.push(symbolAt(column, row))
+  }
+  return symbols
+}
+
+function fromScript(symbols: SymbolId[]): SymbolSource {
+  let index = 0
+  return () => {
+    const next = symbols[index]
+    index += 1
+    if (next !== undefined) return next
+    return index % 2 === 0 ? 'L1' : 'L2'
+  }
+}
+
+function quiet(): SymbolSource {
+  let index = 0
+  return () => (index++ % 2 === 0 ? 'L1' : 'L2')
+}
+
+function scatters(column: number, row: number): SymbolId {
+  if ((column === 0 && row === 0) || (column === 2 && row === 1)) return 'S'
+  if ((column === 4 && row === 2) || (column === 5 && row === 4)) return 'S'
+  return checker(column, row)
+}
+
+function mountWith(source: SymbolSource) {
+  return mount(App, { props: { source } })
+}
+
+async function spin(wrapper: VueWrapper) {
+  await wrapper.get('[data-testid="spin"]').trigger('click')
+  await flushPromises()
+}
+
+describe('App', () => {
+  it('mounts the board and settles a spin', async () => {
+    const wrapper = mountWith(quiet())
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="balance"]').text()).toContain('1,000')
+    expect(wrapper.find('.game-canvas canvas').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="bet-up"]').trigger('click')
+    expect(wrapper.get('[data-testid="bet"]').text()).toContain('20')
+
+    await spin(wrapper)
+
+    expect(wrapper.get('[data-testid="balance"]').text()).toContain('980')
+    expect(wrapper.get('[data-testid="spin"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.find('[data-testid="win-pop"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="feature-notice"]').exists()).toBe(false)
+  })
+
+  it('shows the amount of a winning cascade', async () => {
+    const source = fromScript([
+      ...fillOrder((column, row) => {
+        if (row === 0 && column < 5) return 'L1'
+        if (row === 1 && (column === 1 || column === 3)) return 'H4'
+        return checker(column, row)
+      }),
+      'H1',
+      'H2',
+      'H3',
+      'L3',
+      'L4',
+    ])
+    const wrapper = mountWith(source)
+    await flushPromises()
+    await spin(wrapper)
+
+    expect(wrapper.get('[data-testid="win-pop"]').text()).toContain(
+      `+${clusterWin('L1', 5, 10)}`,
+    )
+    expect(wrapper.find('[data-testid="win-multiplier"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="win"]').text()).toContain(`${clusterWin('L1', 5, 10)}`)
+    expect(wrapper.get('[data-testid="balance"]').text()).toContain('1,008')
+  })
+
+  it('shows a free-spin multiplier and waits for the next spin', async () => {
+    const source = fromScript([
+      ...fillOrder(scatters),
+      ...fillOrder((column, row) => (row === 0 && column < 5 ? 'H3' : checker(column, row))),
+      'H1',
+      'H1',
+      'H1',
+      'H1',
+      'H1',
+      'L3',
+      'L4',
+      'H2',
+      'H4',
+      'H3',
+    ])
+    const wrapper = mountWith(source)
+    await flushPromises()
+    await spin(wrapper)
+
+    expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('20 free spins')
+    expect(wrapper.get('[data-testid="spin"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="bet-up"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="free-spins"]').text()).toContain('20 left')
+    expect(wrapper.get('[data-testid="multiplier"]').text()).toContain('5×')
+    expect(wrapper.get('[data-testid="balance"]').text()).toContain('990')
+
+    await wrapper.get('[data-testid="feature-continue"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="feature-notice"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="spin"]').text()).toBe('Free spin')
+    expect(wrapper.get('[data-testid="free-spins"]').text()).toContain('20 left')
+
+    await spin(wrapper)
+
+    const paid = clusterWin('H1', 5, 10) * 6
+    expect(wrapper.get('[data-testid="win-multiplier"]').text()).toContain('×6')
+    expect(wrapper.get('[data-testid="win-pop"]').text()).toContain(`+${paid}`)
+    expect(wrapper.get('[data-testid="free-spins"]').text()).toContain('19 left')
+    expect(wrapper.get('[data-testid="spin"]').text()).toBe('Free spin')
+    expect(wrapper.find('[data-testid="feature-notice"]').exists()).toBe(false)
+  })
+
+  it('announces extra free spins and does not play them on its own', async () => {
+    const source = fromScript([...fillOrder(scatters), ...fillOrder(scatters)])
+    const wrapper = mountWith(source)
+    await flushPromises()
+    await spin(wrapper)
+    await wrapper.get('[data-testid="feature-continue"]').trigger('click')
+    await spin(wrapper)
+
+    expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('+20 free spins')
+    expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('39 left')
+    expect(wrapper.get('[data-testid="spin"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="balance"]').text()).toContain('990')
+
+    await wrapper.get('[data-testid="feature-continue"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="feature-notice"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="free-spins"]').text()).toContain('39 left')
+    expect(wrapper.get('[data-testid="spin"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('returns to the paid game when the bonus is collected', async () => {
+    const wrapper = mountWith(fromScript(fillOrder(scatters)))
+    await flushPromises()
+    await spin(wrapper)
+    await wrapper.get('[data-testid="feature-continue"]').trigger('click')
+
+    for (let played = 0; played < 20; played++) await spin(wrapper)
+
+    expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('Free spins complete')
+    expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('Win 0')
+    expect(wrapper.get('[data-testid="spin"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.get('[data-testid="feature-continue"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="feature-notice"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="free-spins"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="spin"]').text()).toBe('Spin')
+    expect(wrapper.get('[data-testid="balance"]').text()).toContain('990')
+    expect(wrapper.get('[data-testid="bet-up"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('auto-spins paid spins until the bet no longer fits', async () => {
+    const wrapper = mountWith(quiet())
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="turbo-spin"]').attributes('aria-pressed')).toBe('false')
+    await wrapper.get('[data-testid="turbo-spin"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="balance"]').text().replace(/\s+/g, ' ').trim()).toBe('Credit 0')
+    expect(wrapper.get('[data-testid="turbo-spin"]').attributes('aria-pressed')).toBe('false')
+    expect(wrapper.find('[data-testid="feature-notice"]').exists()).toBe(false)
+  })
+
+  it('plays the free spins when turbo is on, then keeps going', async () => {
+    const wrapper = mountWith(fromScript(fillOrder(scatters)))
+    await flushPromises()
+    vi.useFakeTimers()
+    await wrapper.get('[data-testid="turbo-spin"]').trigger('click')
+    await flushPromises()
+    await vi.runAllTimersAsync()
+
+    expect(wrapper.get('[data-testid="balance"]').text().replace(/\s+/g, ' ').trim()).toBe('Credit 0')
+    expect(wrapper.find('[data-testid="feature-notice"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="free-spins"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="turbo-spin"]').attributes('aria-pressed')).toBe('false')
+    vi.useRealTimers()
+  })
+
+  it('waits between spins in the slower auto mode', async () => {
+    const wrapper = mountWith(quiet())
+    await flushPromises()
+    await wrapper.get('[data-testid="auto-spin"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="balance"]').text()).toContain('990')
+    expect(wrapper.get('[data-testid="auto-spin"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('[data-testid="turbo-spin"]').attributes('aria-pressed')).toBe('false')
+    expect(wrapper.get('[data-testid="spin"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('starts the free spins when turbo is turned on from the bonus card', async () => {
+    const wrapper = mountWith(fromScript(fillOrder(scatters)))
+    await flushPromises()
+    await spin(wrapper)
+
+    expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('20 free spins')
+    vi.useFakeTimers()
+    await wrapper.get('[data-testid="turbo-spin"]').trigger('click')
+    await flushPromises()
+    await vi.runAllTimersAsync()
+
+    expect(wrapper.get('[data-testid="balance"]').text().replace(/\s+/g, ' ').trim()).toBe('Credit 0')
+    expect(wrapper.find('[data-testid="feature-notice"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="free-spins"]').exists()).toBe(false)
+    vi.useRealTimers()
+  })
+})
