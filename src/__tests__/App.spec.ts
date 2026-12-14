@@ -1,9 +1,10 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import App from '../App.vue'
 import { gridSize } from '../game/grid'
 import type { SymbolSource } from '../game/random'
 import { clusterWin, type SymbolId } from '../game/symbols'
+import { betLevels, formatEuros } from '../game/session'
 import { setLocale } from '../i18n'
 
 vi.stubGlobal(
@@ -158,27 +159,70 @@ async function collectUntilBroke(wrapper: VueWrapper) {
       continue
     }
     const credit = wrapper.get('[data-testid="balance"]').text().replace(/\s+/g, ' ').trim()
-    if (credit === 'Credit 0') return
+    if (credit === 'Balance €0.00') return
   }
-  throw new Error('turbo did not reach Credit 0')
+  throw new Error('turbo did not reach Balance €0.00')
 }
 
 describe('App', () => {
-  afterEach(() => setLocale('en'))
+  beforeEach(() => {
+    localStorage.clear()
+    localStorage.setItem('snowbonanza-name', 'Ada')
+    localStorage.setItem('snowbonanza-balance', '1000')
+  })
+
+  afterEach(() => {
+    setLocale('en')
+    localStorage.clear()
+  })
+
+  it('asks for a name and a deposit, then remembers both', async () => {
+    localStorage.clear()
+    const wrapper = mountWith(quiet())
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="bank"]').text()).toContain('What should we call you?')
+    expect(wrapper.find('[data-testid="account-code"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="deposit-amount"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="spin"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.get('[data-testid="player-name"]').setValue('Kris')
+    await wrapper.get('[data-testid="bank"] form').trigger('submit')
+    expect(wrapper.find('[data-testid="player-name"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="bank"]').text()).toContain('Deposit')
+
+    await wrapper.get('[data-testid="deposit-amount"]').setValue('250')
+    await wrapper.get('[data-testid="bank"] form').trigger('submit')
+
+    expect(wrapper.find('[data-testid="bank"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="balance"]').text()).toContain('€250')
+    expect(localStorage.getItem('snowbonanza-name')).toBe('Kris')
+    wrapper.unmount()
+
+    const again = mountWith(quiet())
+    await flushPromises()
+    expect(again.find('[data-testid="player-name"]').exists()).toBe(false)
+    expect(again.get('[data-testid="balance"]').text()).toContain('€250')
+
+    await again.get('[data-testid="deposit-open"]').trigger('click')
+    await again.get('[data-testid="deposit-amount"]').setValue('50')
+    await again.get('[data-testid="bank"] form').trigger('submit')
+    expect(again.get('[data-testid="balance"]').text()).toContain('€300')
+  })
 
   it('mounts the board and settles a spin', async () => {
     const wrapper = mountWith(quiet())
     await flushPromises()
 
-    expect(wrapper.get('[data-testid="balance"]').text()).toContain('1,000')
+    expect(wrapper.get('[data-testid="balance"]').text()).toContain('€10.00')
     expect(wrapper.find('.game-canvas canvas').exists()).toBe(true)
 
     await wrapper.get('[data-testid="bet-up"]').trigger('click')
-    expect(wrapper.get('[data-testid="bet"]').text()).toContain('20')
+    expect(wrapper.get('[data-testid="bet"]').text()).toContain(formatEuros(betLevels[1]))
 
     await spin(wrapper)
 
-    expect(wrapper.get('[data-testid="balance"]').text()).toContain('980')
+    expect(wrapper.get('[data-testid="balance"]').text()).toContain(formatEuros(1_000 - betLevels[1]))
     expect(wrapper.get('[data-testid="spin"]').attributes('disabled')).toBeUndefined()
     expect(wrapper.find('[data-testid="win-pop"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="feature-notice"]').exists()).toBe(false)
@@ -192,14 +236,14 @@ describe('App', () => {
     await wrapper.get('[data-testid="guide-open"]').trigger('click')
 
     const guide = wrapper.get('[data-testid="game-guide"]')
-    expect(guide.text()).toContain(String(clusterWin('L1', 5, 10)))
-    expect(guide.text()).toContain(String(clusterWin('H1', 5, 10)))
+    expect(guide.text()).toContain(formatEuros(clusterWin('L1', 5, betLevels[0])))
+    expect(guide.text()).toContain(formatEuros(clusterWin('H1', 5, betLevels[0])))
     expect(guide.text()).toContain('20 free spins')
     expect(wrapper.get('[data-testid="spin"]').attributes('disabled')).toBeDefined()
 
     await wrapper.get('[data-testid="guide-tab-rules"]').trigger('click')
     expect(guide.text()).toContain('5 or more')
-    expect(guide.text()).toContain('virtual credits')
+    expect(guide.text()).toContain('play money')
     expect(guide.text()).toContain('92.9%')
     expect(guide.text()).toContain('once every 116')
     expect(guide.text()).toContain('13.5%')
@@ -219,11 +263,12 @@ describe('App', () => {
 
     await wrapper.get('[data-testid="locale-fi"]').trigger('click')
     expect(wrapper.get('[data-testid="spin"]').text()).toBe('Pyöräytä')
-    expect(wrapper.get('[data-testid="balance"]').text()).toContain('Krediitti')
+    expect(wrapper.get('[data-testid="balance"]').text()).toContain('Saldo')
+    expect(wrapper.get('[data-testid="deposit-open"]').text()).toBe('Lisää')
 
     await wrapper.get('[data-testid="locale-et"]').trigger('click')
     expect(wrapper.get('[data-testid="spin"]').text()).toBe('Keeruta')
-    expect(wrapper.get('[data-testid="balance"]').text().replace(/\s+/g, ' ')).toContain('Krediit 1,000')
+    expect(wrapper.get('[data-testid="deposit-open"]').text()).toBe('Lisa')
 
     await wrapper.get('[data-testid="locale-en"]').trigger('click')
     expect(wrapper.get('[data-testid="spin"]').text()).toBe('Spin')
@@ -247,11 +292,26 @@ describe('App', () => {
     await spin(wrapper)
 
     expect(wrapper.get('[data-testid="win-pop"]').text()).toContain(
-      `+${clusterWin('L1', 5, 10)}`,
+      `+${formatEuros(clusterWin('L1', 5, betLevels[0]))}`,
     )
     expect(wrapper.find('[data-testid="win-multiplier"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="win"]').text()).toContain(`${clusterWin('L1', 5, 10)}`)
-    expect(wrapper.get('[data-testid="balance"]').text()).toContain('1,008')
+    expect(wrapper.get('[data-testid="win"]').text()).toContain(formatEuros(clusterWin('L1', 5, betLevels[0])))
+    expect(wrapper.get('[data-testid="balance"]').text()).toContain(
+      formatEuros(1_000 - betLevels[0] + clusterWin('L1', 5, betLevels[0])),
+    )
+
+    await wrapper.get('[data-testid="wins-open"]').trigger('click')
+    await flushPromises()
+    const board = wrapper.get('[data-testid="leaderboard"]')
+    expect(board.text()).toContain('Ada')
+    expect(board.text()).toContain(formatEuros(clusterWin('L1', 5, betLevels[0])))
+    expect(board.text()).toContain(formatEuros(betLevels[0]))
+
+    const won = formatEuros(clusterWin('L1', 5, betLevels[0]))
+    await board.get('[data-testid="leaderboard-bet"]').setValue(String(betLevels[1]))
+    await flushPromises()
+    expect(board.text()).toContain('No wins yet.')
+    expect(board.text()).not.toContain(won)
   })
 
   it('shows a free-spin multiplier and waits for the next spin', async () => {
@@ -278,7 +338,7 @@ describe('App', () => {
     expect(wrapper.get('[data-testid="bet-up"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="free-spins"]').text()).toContain('20 left')
     expect(wrapper.get('[data-testid="multiplier"]').text()).toContain('5×')
-    expect(wrapper.get('[data-testid="balance"]').text()).toContain('990')
+    expect(wrapper.get('[data-testid="balance"]').text()).toContain(formatEuros(1_000 - betLevels[0]))
 
     await wrapper.get('[data-testid="feature-continue"]').trigger('click')
     await flushPromises()
@@ -289,9 +349,9 @@ describe('App', () => {
 
     await spin(wrapper)
 
-    const paid = clusterWin('H1', 5, 10) * 6
+    const paid = clusterWin('H1', 5, betLevels[0]) * 6
     expect(wrapper.get('[data-testid="win-multiplier"]').text()).toContain('×6')
-    expect(wrapper.get('[data-testid="win-pop"]').text()).toContain(`+${paid}`)
+    expect(wrapper.get('[data-testid="win-pop"]').text()).toContain(`+${formatEuros(paid)}`)
     expect(wrapper.get('[data-testid="free-spins"]').text()).toContain('19 left')
     expect(wrapper.get('[data-testid="spin"]').text()).toBe('Free spin')
     expect(wrapper.find('[data-testid="feature-notice"]').exists()).toBe(false)
@@ -308,7 +368,7 @@ describe('App', () => {
     expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('+20 free spins')
     expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('39 left')
     expect(wrapper.get('[data-testid="spin"]').attributes('disabled')).toBeDefined()
-    expect(wrapper.get('[data-testid="balance"]').text()).toContain('990')
+    expect(wrapper.get('[data-testid="balance"]').text()).toContain(formatEuros(1_000 - betLevels[0]))
 
     await wrapper.get('[data-testid="feature-continue"]').trigger('click')
     await flushPromises()
@@ -327,7 +387,7 @@ describe('App', () => {
     for (let played = 0; played < 20; played++) await spin(wrapper)
 
     expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('Free spins complete')
-    expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('Win 0')
+    expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('Win €0')
     expect(wrapper.get('[data-testid="spin"]').attributes('disabled')).toBeDefined()
 
     await wrapper.get('[data-testid="feature-continue"]').trigger('click')
@@ -336,7 +396,7 @@ describe('App', () => {
     expect(wrapper.find('[data-testid="feature-notice"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="free-spins"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="spin"]').text()).toBe('Spin')
-    expect(wrapper.get('[data-testid="balance"]').text()).toContain('990')
+    expect(wrapper.get('[data-testid="balance"]').text()).toContain(formatEuros(1_000 - betLevels[0]))
     expect(wrapper.get('[data-testid="bet-up"]').attributes('disabled')).toBeUndefined()
   })
 
@@ -348,7 +408,7 @@ describe('App', () => {
     await wrapper.get('[data-testid="turbo-spin"]').trigger('click')
     await flushPromises()
 
-    expect(wrapper.get('[data-testid="balance"]').text().replace(/\s+/g, ' ').trim()).toBe('Credit 0')
+    expect(wrapper.get('[data-testid="balance"]').text().replace(/\s+/g, ' ').trim()).toBe('Balance €0.00')
     expect(wrapper.get('[data-testid="turbo-spin"]').attributes('aria-pressed')).toBe('false')
     expect(wrapper.find('[data-testid="feature-notice"]').exists()).toBe(false)
   })
@@ -361,12 +421,12 @@ describe('App', () => {
 
     const notice = wrapper.get('[data-testid="feature-notice"]')
     expect(notice.text()).toContain('Free spins complete')
-    expect(notice.text()).toContain('Win 0')
-    expect(wrapper.get('[data-testid="balance"]').text()).toContain('990')
+    expect(notice.text()).toContain('Win €0')
+    expect(wrapper.get('[data-testid="balance"]').text()).toContain(formatEuros(1_000 - betLevels[0]))
 
     await collectUntilBroke(wrapper)
 
-    expect(wrapper.get('[data-testid="balance"]').text().replace(/\s+/g, ' ').trim()).toBe('Credit 0')
+    expect(wrapper.get('[data-testid="balance"]').text().replace(/\s+/g, ' ').trim()).toBe('Balance €0.00')
     expect(wrapper.find('[data-testid="feature-notice"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="free-spins"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="turbo-spin"]').attributes('aria-pressed')).toBe('false')
@@ -378,7 +438,7 @@ describe('App', () => {
     await wrapper.get('[data-testid="auto-spin"]').trigger('click')
     await flushPromises()
 
-    expect(wrapper.get('[data-testid="balance"]').text()).toContain('990')
+    expect(wrapper.get('[data-testid="balance"]').text()).toContain(formatEuros(1_000 - betLevels[0]))
     expect(wrapper.get('[data-testid="auto-spin"]').attributes('aria-pressed')).toBe('true')
     expect(wrapper.get('[data-testid="turbo-spin"]').attributes('aria-pressed')).toBe('false')
     expect(wrapper.get('[data-testid="spin"]').attributes('disabled')).toBeDefined()
@@ -394,12 +454,84 @@ describe('App', () => {
     await flushPromises()
 
     expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('Free spins complete')
-    expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('Win 0')
+    expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('Win €0')
 
     await collectUntilBroke(wrapper)
 
-    expect(wrapper.get('[data-testid="balance"]').text().replace(/\s+/g, ' ').trim()).toBe('Credit 0')
+    expect(wrapper.get('[data-testid="balance"]').text().replace(/\s+/g, ' ').trim()).toBe('Balance €0.00')
     expect(wrapper.find('[data-testid="feature-notice"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="free-spins"]').exists()).toBe(false)
+  })
+
+  it('keeps the balance on an account when the server answers', async () => {
+    const accounts = new Map<string, { name: string; code: string; token: string; balance: number }>()
+    const original = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.endsWith('/api/account') && init?.method !== 'POST') return new Response(null, { status: 204 })
+      if (url.endsWith('/api/account') && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as {
+          action: string
+          name?: string
+          code?: string
+          token?: string
+          balance?: number
+        }
+        if (body.action === 'create' && body.name && body.code) {
+          if (accounts.has(body.name)) return Response.json({ error: 'name taken' }, { status: 409 })
+          const session = { name: body.name, code: body.code, token: 'token-token-token', balance: body.balance ?? 0 }
+          accounts.set(body.name, session)
+          return Response.json({ name: session.name, token: session.token, balance: session.balance })
+        }
+        if (body.action === 'login' && body.name && body.code) {
+          const saved = accounts.get(body.name)
+          if (!saved || saved.code !== body.code) return Response.json({ error: 'rejected' }, { status: 401 })
+          return Response.json({ name: saved.name, token: saved.token, balance: saved.balance })
+        }
+        if (body.action === 'resume' && body.token) {
+          const saved = [...accounts.values()].find((account) => account.token === body.token)
+          if (!saved) return Response.json({ error: 'rejected' }, { status: 401 })
+          return Response.json({ name: saved.name, token: saved.token, balance: saved.balance })
+        }
+        if (body.action === 'balance' && body.token && body.balance !== undefined) {
+          const saved = [...accounts.values()].find((account) => account.token === body.token)
+          if (!saved) return Response.json({ error: 'rejected' }, { status: 401 })
+          saved.balance = body.balance
+          return Response.json({ name: saved.name, token: saved.token, balance: saved.balance })
+        }
+      }
+      return new Response(null, { status: 404 })
+    })
+
+    try {
+      localStorage.clear()
+      localStorage.setItem('snowbonanza-balance', '25000')
+      const wrapper = mountWith(quiet())
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="account-code"]').exists()).toBe(true)
+      await wrapper.get('[data-testid="player-name"]').setValue('Kris')
+      await wrapper.get('[data-testid="account-code"]').setValue('nope')
+      await wrapper.get('[data-testid="account-login"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="bank-error"]').text()).toContain('do not match')
+
+      await wrapper.get('[data-testid="account-code"]').setValue('1234')
+      await wrapper.get('[data-testid="bank"] form').trigger('submit')
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="bank"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="balance"]').text()).toContain('€250.00')
+      expect(localStorage.getItem('snowbonanza-token')).toBe('token-token-token')
+      wrapper.unmount()
+
+      localStorage.setItem('snowbonanza-balance', '0')
+      const again = mountWith(quiet())
+      await flushPromises()
+      expect(again.find('[data-testid="account-code"]').exists()).toBe(false)
+      expect(again.get('[data-testid="balance"]').text()).toContain('€250.00')
+    } finally {
+      vi.stubGlobal('fetch', original)
+    }
   })
 })

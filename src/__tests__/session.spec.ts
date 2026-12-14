@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { betLevels, createSession, settle, startingBalance, stepBet } from '../game/session'
+import { betLevels, createSession, deposit, eurosToCents, formatEuros, settle, stepBet } from '../game/session'
 import { clusterWin, payoutHundredths } from '../game/symbols'
 
 describe('payouts', () => {
@@ -15,8 +15,25 @@ describe('payouts', () => {
 })
 
 describe('session', () => {
-  it('starts with the opening balance and the smallest bet', () => {
-    expect(createSession()).toEqual({ balance: startingBalance, bet: betLevels[0] })
+  it('starts broke, on the smallest bet, until the player deposits', () => {
+    expect(createSession()).toEqual({ balance: 0, bet: betLevels[0] })
+  })
+
+  it('reads euro amounts as cents and shows them with cents', () => {
+    expect(betLevels[0]).toBe(20)
+    expect(formatEuros(betLevels[0])).toBe('€0.20')
+    expect(formatEuros(100_000)).toBe('€1,000.00')
+    expect(eurosToCents('0.2')).toBe(20)
+    expect(eurosToCents('0,20')).toBe(20)
+    expect(eurosToCents('10')).toBe(1_000)
+    expect(eurosToCents('0')).toBeNull()
+  })
+
+  it('adds a chosen deposit and ignores an empty one', () => {
+    const opened = createSession()
+    expect(deposit(opened, 250).balance).toBe(250)
+    expect(deposit(opened, 0)).toBe(opened)
+    expect(deposit(opened, 1.5)).toBe(opened)
   })
 
   it('steps the bet and stops at either end', () => {
@@ -31,7 +48,7 @@ describe('session', () => {
   })
 
   it('subtracts the stake and adds the win', () => {
-    const next = settle(createSession(), { bet: 10, totalWin: 25 })
-    expect(next.balance).toBe(startingBalance - 10 + 25)
+    const next = settle(createSession(1000), { bet: 10, totalWin: 25 })
+    expect(next.balance).toBe(1000 - 10 + 25)
   })
 })

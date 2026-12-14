@@ -1,12 +1,37 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useTemplateRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import GameCanvas from './components/GameCanvas.vue'
 import { freeSpinsAwarded, maxFreeSpins, playRound, type RoundResult } from './game/bonus'
 import { minimumClusterSize } from './game/clusters'
 import { gridSize } from './game/grid'
 import { createRandom, createSymbolSource, type SymbolSource } from './game/random'
-import { betLevels, createSession, settle, startingBalance, stepBet, type Session } from './game/session'
+import {
+  clearToken,
+  filterTopWins,
+  readBalance,
+  readPlayerName,
+  readToken,
+  readTopWins,
+  rememberWin,
+  saveBalance,
+  savePlayerName,
+  saveToken,
+  saveTopWins,
+  type TopWin,
+} from './game/player'
+import {
+  createAccount,
+  loginAccount,
+  probeAccount,
+  pushAccountBalance,
+  resumeAccount,
+  validAccountCode,
+  validAccountName,
+  type AccountSession,
+} from './game/account'
+import { betLevels, createSession, deposit, eurosToCents, formatEuros, settle, stepBet, type Session } from './game/session'
 import { publishedSample } from './game/publishedSample'
+import { fetchTopWins, submitTopWin } from './game/sharedWins'
 import { fillGrid, finalGrid, scatterCells, type Cascade } from './game/spin'
 import {
   clusterWin,
@@ -26,7 +51,16 @@ const props = defineProps<{
 }>()
 
 const canvas = useTemplateRef('canvas')
-const session = ref(createSession())
+const session = ref(createSession(readBalance()))
+const accountToken = ref(readToken())
+
+watch(
+  () => session.value.balance,
+  (balance) => {
+    saveBalance(balance)
+    if (accountToken.value) void pushAccountBalance(accountToken.value, balance)
+  },
+)
 const lastWin = ref(0)
 const autoMode = ref<'off' | 'auto' | 'turbo'>('off')
 const phase = ref<'idle' | 'spinning' | 'feature'>('idle')
@@ -78,17 +112,54 @@ const freeSpinsLeft = computed(() => {
   return feature.value.announced - feature.value.index
 })
 
+const playerName = ref(readPlayerName())
+const topWins = ref<TopWin[]>(readTopWins())
+const boardRows = ref<TopWin[]>([])
+const boardBet = ref('all')
+const accountGate = ref<'checking' | 'local' | 'server'>('checking')
+const accountReady = ref(false)
+const depositOpen = ref(readPlayerName() !== '' && readBalance() === 0)
+const winsOpen = ref(false)
+const nameDraft = ref('')
+const codeDraft = ref('')
+const depositDraft = ref('')
+const bankError = ref('')
+
+const needsName = computed(() => playerName.value.trim() === '')
+const needsAccount = computed(() => accountReady.value && accountGate.value === 'server' && accountToken.value === '')
+const signingIn = computed(() => !accountReady.value || needsAccount.value)
+
 const canSpin = computed(() => {
-  if (autoMode.value !== 'off' || notice.value || guideOpen.value || phase.value === 'spinning') {
+  if (
+    signingIn.value ||
+    needsName.value ||
+    depositOpen.value ||
+    winsOpen.value ||
+    autoMode.value !== 'off' ||
+    notice.value ||
+    guideOpen.value ||
+    phase.value === 'spinning'
+  ) {
     return false
   }
   if (phase.value === 'feature') return true
   return session.value.balance >= session.value.bet
 })
 
-const canOpenGuide = computed(
-  () => autoMode.value === 'off' && !notice.value && scatterFind.value === null && phase.value !== 'spinning',
+const panelsClear = computed(
+  () =>
+    !signingIn.value &&
+    !needsName.value &&
+    !depositOpen.value &&
+    autoMode.value === 'off' &&
+    !notice.value &&
+    scatterFind.value === null &&
+    phase.value !== 'spinning',
 )
+
+const canOpenGuide = computed(() => panelsClear.value && !winsOpen.value)
+const canOpenWins = computed(() => panelsClear.value && !guideOpen.value)
+const canDeposit = computed(() => panelsClear.value && !winsOpen.value && !guideOpen.value && phase.value === 'idle')
 
 const lowSymbols = payingSymbolIds.filter((id) => symbolTier(id) === 'low')
 const highSymbols = payingSymbolIds.filter((id) => symbolTier(id) === 'high')
@@ -106,7 +177,7 @@ function payLines(symbol: SymbolId, bet: number) {
     let end = count
     while (end < maxCluster && payoutHundredths(symbol, end + 1) === hundredths) end += 1
     const countLabel = end >= maxCluster ? `${count}+` : end === count ? `${count}` : `${count}–${end}`
-    lines.push({ count: countLabel, amount: credits(clusterWin(symbol, count, bet)) })
+    lines.push({ count: countLabel, amount: money(clusterWin(symbol, count, bet)) })
     count = end + 1
   }
   return lines
@@ -137,6 +208,10 @@ const canRaiseBet = computed(
 
 function credits(value: number) {
   return value.toLocaleString('en-US')
+}
+
+function money(cents: number) {
+  return formatEuros(cents)
 }
 
 function percent(rate: number) {
@@ -197,6 +272,7 @@ function continueAuto(immediate = false) {
   if (phase.value === 'idle' && session.value.balance < session.value.bet) {
     autoMode.value = 'off'
     clearAutoTimer()
+    offerDepositIfBroke()
     return
   }
   if (autoMode.value === 'turbo' || immediate) {
@@ -290,9 +366,11 @@ async function onSpin() {
     if (round.freeSpins.length === 0) {
       session.value = settle(before, round)
       lastWin.value = round.totalWin
+      noteWin(round.totalWin, round.bet)
       stake.value = null
       phase.value = 'idle'
       continueAuto()
+      offerDepositIfBroke()
       return
     }
 
@@ -391,7 +469,7 @@ const noticeDetail = computed(() => {
     return t('notice.startDetail', { multiplier: current.multiplier ?? 1 })
   }
   if (current.kind === 'more') return t('notice.moreDetail', { count: current.left ?? 0 })
-  return t('notice.collectDetail', { amount: credits(current.win ?? 0) })
+  return t('notice.collectDetail', { amount: money(current.win ?? 0) })
 })
 
 const noticeAction = computed(() => {
@@ -416,9 +494,161 @@ function finishFeature() {
   if (before && round) {
     session.value = settle(before, round)
     lastWin.value = round.totalWin
+    noteWin(round.totalWin, round.bet)
   }
   clearFeature()
   continueAuto()
+  offerDepositIfBroke()
+}
+
+async function noteWin(win: number, bet: number) {
+  const entry = { name: playerName.value, win, bet }
+  const shared = await submitTopWin(entry)
+  const next = shared ?? rememberWin(topWins.value, entry)
+  topWins.value = next
+  saveTopWins(next)
+}
+
+function offerDepositIfBroke() {
+  if (signingIn.value || needsName.value || notice.value || phase.value !== 'idle') return
+  if (session.value.balance < session.value.bet) depositOpen.value = true
+}
+
+function applyAccount(next: AccountSession) {
+  accountToken.value = next.token
+  saveToken(next.token)
+  playerName.value = next.name
+  savePlayerName(next.name)
+  session.value = { ...session.value, balance: next.balance }
+  depositOpen.value = next.balance === 0
+  bankError.value = ''
+  codeDraft.value = ''
+}
+
+function accountDraft() {
+  if (!validAccountName(nameDraft.value)) {
+    bankError.value = t('bank.invalidName')
+    return null
+  }
+  if (!validAccountCode(codeDraft.value)) {
+    bankError.value = t('bank.invalidCode')
+    return null
+  }
+  bankError.value = ''
+  return { name: nameDraft.value.trim(), code: codeDraft.value.trim() }
+}
+
+function showAccountError(status: 'taken' | 'rejected' | 'invalid' | 'offline') {
+  if (status === 'offline') {
+    accountGate.value = 'local'
+    accountToken.value = ''
+    clearToken()
+    return
+  }
+  if (status === 'taken') bankError.value = t('bank.nameTaken')
+  else if (status === 'rejected') bankError.value = t('bank.rejected')
+  else bankError.value = t('bank.invalidCode')
+}
+
+async function submitAccount() {
+  const draft = accountDraft()
+  if (!draft) return
+  const result = await createAccount(draft.name, draft.code, session.value.balance)
+  if (result.status === 'ok') applyAccount(result.session)
+  else showAccountError(result.status)
+}
+
+async function signIn() {
+  const draft = accountDraft()
+  if (!draft) return
+  const result = await loginAccount(draft.name, draft.code)
+  if (result.status === 'ok') applyAccount(result.session)
+  else showAccountError(result.status)
+}
+
+async function detectAccount() {
+  const online = await probeAccount()
+  if (!online) {
+    accountGate.value = 'local'
+    accountReady.value = true
+    return
+  }
+  accountGate.value = 'server'
+  nameDraft.value = playerName.value
+  if (accountToken.value) {
+    const restored = await resumeAccount(accountToken.value)
+    if (restored) applyAccount(restored)
+    else {
+      accountToken.value = ''
+      clearToken()
+    }
+  }
+  accountReady.value = true
+}
+
+function takenAmount(raw: string) {
+  return eurosToCents(raw)
+}
+
+function submitName() {
+  const name = nameDraft.value.trim()
+  if (name.length < 1 || name.length > 16) {
+    bankError.value = t('bank.invalidName')
+    return
+  }
+  playerName.value = name
+  savePlayerName(name)
+  nameDraft.value = ''
+  depositDraft.value = ''
+  bankError.value = ''
+  depositOpen.value = true
+}
+
+function submitDeposit() {
+  const amount = takenAmount(depositDraft.value)
+  if (amount === null) {
+    bankError.value = t('bank.invalidAmount')
+    return
+  }
+  session.value = deposit(session.value, amount)
+  depositDraft.value = ''
+  bankError.value = ''
+  depositOpen.value = false
+}
+
+function closeDeposit() {
+  depositOpen.value = false
+  bankError.value = ''
+}
+
+function openDeposit() {
+  if (!canDeposit.value) return
+  bankError.value = ''
+  depositOpen.value = true
+}
+
+async function loadBoard() {
+  const bet = boardBet.value === 'all' ? null : Number(boardBet.value)
+  const shared = await fetchTopWins(bet)
+  if (shared) {
+    boardRows.value = shared
+    if (bet === null) {
+      topWins.value = shared
+      saveTopWins(shared)
+    }
+    return
+  }
+  boardRows.value = filterTopWins(topWins.value, bet)
+}
+
+async function openWins() {
+  if (!canOpenWins.value) return
+  await loadBoard()
+  winsOpen.value = true
+}
+
+function closeWins() {
+  winsOpen.value = false
 }
 
 function recover(before: Session) {
@@ -438,6 +668,10 @@ function clearFeature() {
   multiplier.value = 1
   phase.value = 'idle'
 }
+
+onMounted(() => {
+  void detectAccount()
+})
 </script>
 
 <template>
@@ -452,6 +686,16 @@ function clearFeature() {
         @click="openGuide"
       >
         i
+      </button>
+      <button
+        type="button"
+        v-show="!guideOpen && !winsOpen"
+        class="wins-open"
+        data-testid="wins-open"
+        :disabled="!canOpenWins"
+        @click="openWins"
+      >
+        {{ t('hud.wins') }}
       </button>
       <div class="langs" role="group" :aria-label="t('hud.language')">
         <button
@@ -480,7 +724,7 @@ function clearFeature() {
         <p v-if="winPop.multiplier > 1" class="win-mult" data-testid="win-multiplier">
           ×{{ winPop.multiplier }}
         </p>
-        <p class="win-amount">+{{ credits(winPop.win) }}</p>
+        <p class="win-amount">+{{ money(winPop.win) }}</p>
       </div>
       <div
         v-if="scatterFind !== null"
@@ -494,10 +738,19 @@ function clearFeature() {
       </div>
       <footer class="hud">
         <p class="readout" data-testid="balance" aria-live="polite">
-          {{ t('hud.credit') }} <strong>{{ credits(session.balance) }}</strong>
+          {{ t('hud.balance') }} <strong>{{ money(session.balance) }}</strong>
         </p>
+        <button
+          type="button"
+          class="deposit"
+          data-testid="deposit-open"
+          :disabled="!canDeposit"
+          @click="openDeposit"
+        >
+          {{ t('hud.deposit') }}
+        </button>
         <p class="readout" data-testid="win" aria-live="polite">
-          {{ t('hud.win') }} <strong :key="lastWin">{{ credits(lastWin) }}</strong>
+          {{ t('hud.win') }} <strong :key="lastWin">{{ money(lastWin) }}</strong>
         </p>
         <p v-if="feature" class="readout" data-testid="free-spins">
           {{ t('hud.freeSpins') }} <strong>{{ t('hud.left', { count: freeSpinsLeft }) }}</strong>
@@ -510,7 +763,7 @@ function clearFeature() {
             −
           </button>
           <p class="readout" data-testid="bet">
-            {{ t('hud.bet') }} <strong>{{ credits(session.bet) }}</strong>
+            {{ t('hud.bet') }} <strong>{{ money(session.bet) }}</strong>
           </p>
           <button type="button" data-testid="bet-up" :disabled="!canRaiseBet" @click="changeBet(1)">
             +
@@ -566,7 +819,7 @@ function clearFeature() {
           <p v-if="notice.kind === 'collect' && multiplier > 1" class="finale-mult">
             {{ multiplier }}×
           </p>
-          <p v-if="notice.kind === 'collect'" class="finale-win">{{ credits(finaleShown) }}</p>
+          <p v-if="notice.kind === 'collect'" class="finale-win">{{ money(finaleShown) }}</p>
           <p class="notice-detail">{{ noticeDetail }}</p>
           <button type="button" class="spin" data-testid="feature-continue" @click="dismissNotice">
             {{ noticeAction }}
@@ -626,7 +879,7 @@ function clearFeature() {
           </div>
           <div class="guide-body">
             <section v-if="guideTab === 'paytable'" class="guide-section">
-              <p class="guide-note">{{ t('guide.paysFor', { bet: credits(session.bet) }) }}</p>
+              <p class="guide-note">{{ t('guide.paysFor', { bet: money(session.bet) }) }}</p>
               <article class="pay-group">
                 <div class="pay-icons">
                   <figure v-for="id in lowSymbols" :key="id">
@@ -699,8 +952,7 @@ function clearFeature() {
               <p>
                 {{
                   t('guide.creditsBody', {
-                    start: credits(startingBalance),
-                    bets: betLevels.map((level) => credits(level)).join(', '),
+                    bets: betLevels.map((level) => money(level)).join(', '),
                   })
                 }}
               </p>
@@ -745,6 +997,110 @@ function clearFeature() {
             </section>
           </div>
         </div>
+      </div>
+      <div v-if="winsOpen" class="guide" data-testid="leaderboard" role="dialog" aria-modal="true">
+        <div class="guide-sheet">
+          <header class="guide-head">
+            <div>
+              <p class="notice-kicker">{{ playerName }}</p>
+              <h2>{{ t('bank.boardTitle') }}</h2>
+            </div>
+            <button type="button" class="guide-close" data-testid="wins-close" @click="closeWins">
+              {{ t('bank.close') }}
+            </button>
+          </header>
+          <div class="guide-body">
+            <label class="bank-field board-filter">
+              {{ t('bank.filter') }}
+              <select data-testid="leaderboard-bet" v-model="boardBet" @change="loadBoard">
+                <option value="all">{{ t('bank.allBets') }}</option>
+                <option v-for="level in betLevels" :key="level" :value="String(level)">
+                  {{ money(level) }}
+                </option>
+              </select>
+            </label>
+            <p v-if="boardRows.length === 0" class="guide-note">{{ t('bank.empty') }}</p>
+            <table v-else class="wins-table">
+              <thead>
+                <tr>
+                  <th>{{ t('bank.player') }}</th>
+                  <th>{{ t('bank.win') }}</th>
+                  <th>{{ t('bank.bet') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(entry, index) in boardRows" :key="`${entry.name}-${entry.win}-${entry.bet}-${index}`">
+                  <td>{{ entry.name }}</td>
+                  <td>{{ money(entry.win) }}</td>
+                  <td>{{ money(entry.bet) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div v-if="needsAccount" class="notice bank" data-testid="bank">
+        <form class="notice-card" @submit.prevent="submitAccount">
+          <p class="notice-kicker">Snowbonanza</p>
+          <h2>{{ t('bank.accountTitle') }}</h2>
+          <label class="bank-field">
+            {{ t('bank.nameLabel') }}
+            <input v-model="nameDraft" data-testid="player-name" maxlength="16" autocomplete="nickname" />
+          </label>
+          <label class="bank-field">
+            {{ t('bank.codeLabel') }}
+            <input
+              v-model="codeDraft"
+              data-testid="account-code"
+              type="password"
+              maxlength="32"
+              autocomplete="off"
+            />
+          </label>
+          <p class="notice-detail">{{ t('bank.accountHint') }}</p>
+          <p v-if="bankError" class="bank-error" data-testid="bank-error">{{ bankError }}</p>
+          <button type="submit" class="spin" data-testid="account-create">{{ t('bank.create') }}</button>
+          <button type="button" class="bank-close" data-testid="account-login" @click="signIn">
+            {{ t('bank.login') }}
+          </button>
+        </form>
+      </div>
+      <div v-else-if="needsName" class="notice bank" data-testid="bank">
+        <form class="notice-card" @submit.prevent="submitName">
+          <p class="notice-kicker">Snowbonanza</p>
+          <h2>{{ t('bank.nameTitle') }}</h2>
+          <label class="bank-field">
+            {{ t('bank.nameLabel') }}
+            <input
+              v-model="nameDraft"
+              data-testid="player-name"
+              maxlength="16"
+              autocomplete="nickname"
+            />
+          </label>
+          <p v-if="bankError" class="bank-error" data-testid="bank-error">{{ bankError }}</p>
+          <button type="submit" class="spin" data-testid="bank-submit">
+            {{ t('bank.continue') }}
+          </button>
+        </form>
+      </div>
+      <div v-else-if="depositOpen" class="notice bank" data-testid="bank">
+        <form class="notice-card" @submit.prevent="submitDeposit">
+          <p class="notice-kicker">Snowbonanza</p>
+          <h2>{{ session.balance === 0 ? t('bank.depositTitle') : t('bank.addTitle') }}</h2>
+          <label class="bank-field">
+            {{ t('bank.depositLabel') }}
+            <input v-model="depositDraft" data-testid="deposit-amount" inputmode="decimal" />
+          </label>
+          <p class="notice-detail">{{ t('bank.depositHint') }}</p>
+          <p v-if="bankError" class="bank-error" data-testid="bank-error">{{ bankError }}</p>
+          <button type="submit" class="spin" data-testid="bank-submit">
+            {{ session.balance === 0 ? t('bank.enter') : t('bank.add') }}
+          </button>
+          <button type="button" class="bank-close" data-testid="deposit-close" @click="closeDeposit">
+            {{ t('bank.close') }}
+          </button>
+        </form>
       </div>
     </div>
   </div>
@@ -1291,6 +1647,120 @@ button:disabled {
   color: #3a2a08;
 }
 
+.wins-open {
+  position: absolute;
+  top: 16px;
+  left: 60px;
+  z-index: 4;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid rgba(226, 246, 255, 0.55);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(22, 48, 74, 0.78), rgba(6, 14, 28, 0.82));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  color: #e7f6ff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.deposit {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 228, 160, 0.7);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff6d4, #e7b44c);
+  color: #3a2a08;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.bank {
+  z-index: 8;
+}
+
+.bank-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 14px;
+  color: rgba(214, 232, 248, 0.8);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.board-filter {
+  margin-top: 0;
+  margin-bottom: 16px;
+}
+
+.bank-field input,
+.bank-field select {
+  height: 44px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border: 1px solid rgba(186, 224, 255, 0.45);
+  border-radius: 14px;
+  background: rgba(5, 14, 28, 0.65);
+  color: #ffe7a8;
+  font-family: Cinzel, Georgia, serif;
+  font-size: 22px;
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+
+.bank-error {
+  margin: 10px 0 0;
+  color: #ffb4b4;
+  font-size: 14px;
+}
+
+.bank-close {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 8px;
+  background: transparent;
+  color: rgba(214, 232, 248, 0.75);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.wins-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.wins-table th,
+.wins-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid rgba(186, 224, 255, 0.16);
+  text-align: left;
+}
+
+.wins-table th {
+  color: rgba(190, 220, 240, 0.7);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.wins-table td {
+  color: #ffe7a8;
+  font-family: Cinzel, Georgia, serif;
+  font-size: 18px;
+}
+
 .guide-open {
   position: absolute;
   top: 16px;
@@ -1508,6 +1978,12 @@ button:disabled {
 
   .readout strong {
     font-size: 17px;
+  }
+
+  .deposit {
+    flex: 0 0 auto;
+    height: 28px;
+    padding: 0 10px;
   }
 
   .bet {

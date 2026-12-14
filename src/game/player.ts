@@ -1,0 +1,114 @@
+export interface TopWin {
+  name: string
+  win: number
+  bet: number
+}
+
+export const topWinLimit = 10
+
+const nameKey = 'snowbonanza-name'
+const balanceKey = 'snowbonanza-balance'
+const winsKey = 'snowbonanza-wins'
+const tokenKey = 'snowbonanza-token'
+
+export function rememberWin(entries: readonly TopWin[], entry: TopWin): TopWin[] {
+  const name = entry.name.trim()
+  if (name === '' || !Number.isInteger(entry.win) || entry.win <= 0) return [...entries]
+  if (!Number.isInteger(entry.bet) || entry.bet <= 0) return [...entries]
+
+  return [...entries, { name, win: entry.win, bet: entry.bet }]
+    .sort((a, b) => b.win - a.win || b.bet - a.bet)
+    .slice(0, topWinLimit)
+}
+
+export function readPlayerName(): string {
+  try {
+    return localStorage.getItem(nameKey)?.trim() ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function savePlayerName(name: string) {
+  try {
+    localStorage.setItem(nameKey, name.trim())
+  } catch {
+    // The name still applies for this visit.
+  }
+}
+
+export function readBalance(): number {
+  try {
+    const raw = localStorage.getItem(balanceKey)
+    if (raw === null) return 0
+    const value = Number(raw)
+    if (!Number.isInteger(value) || value < 0) return 0
+    return value
+  } catch {
+    return 0
+  }
+}
+
+export function saveBalance(balance: number) {
+  try {
+    localStorage.setItem(balanceKey, String(balance))
+  } catch {
+    // The balance still applies for this visit.
+  }
+}
+
+export function readTopWins(): TopWin[] {
+  try {
+    const raw = localStorage.getItem(winsKey)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return []
+    return parsed.flatMap((item) => {
+      if (!item || typeof item !== 'object') return []
+      const entry = item as Partial<TopWin>
+      if (typeof entry.name !== 'string' || typeof entry.win !== 'number' || typeof entry.bet !== 'number') {
+        return []
+      }
+      return [{ name: entry.name, win: entry.win, bet: entry.bet }]
+    })
+  } catch {
+    return []
+  }
+}
+
+export function filterTopWins(entries: readonly TopWin[], bet: number | null): TopWin[] {
+  const matching = bet === null ? entries : entries.filter((entry) => entry.bet === bet)
+  return [...matching].sort((a, b) => b.win - a.win || b.bet - a.bet).slice(0, topWinLimit)
+}
+
+export function readToken(): string {
+  try {
+    return localStorage.getItem(tokenKey) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function saveToken(token: string) {
+  try {
+    localStorage.setItem(tokenKey, token)
+  } catch {
+    // The visit can continue, but the next visit has to sign in again.
+  }
+}
+
+export function clearToken() {
+  try {
+    localStorage.removeItem(tokenKey)
+  } catch {
+    // The in-memory token is already gone.
+  }
+}
+
+export function saveTopWins(entries: readonly TopWin[]) {
+  try {
+    localStorage.setItem(winsKey, JSON.stringify(entries))
+  } catch {
+    // The board still applies for this visit.
+  }
+}

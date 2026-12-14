@@ -1,0 +1,17 @@
+{
+  // This name must match the existing Cloudflare Worker, or the deploy creates a second site.
+  "name": "snowbonanza",
+  "compatibility_date": "2026-12-14",
+  "main": "worker/index.ts",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "snowbonanza",
+      "database_id": "85bf46b9-97ab-4d73-af3b-a0581c4451ab"
+    }
+  ]
+}

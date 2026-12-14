@@ -62,7 +62,7 @@ export function payoutHundredths(symbol: SymbolId, count: number): number {
   return 0
 }
 
-/** Nearest credit. Bets are multiples of 10 and bands are multiples of 10, so this stays whole. */
+/** Nearest cent. Bet levels are multiples of 10 cents and bands are multiples of 10, so this stays whole. */
 export function clusterWin(symbol: SymbolId, count: number, bet: number): number {
   return Math.round((bet * payoutHundredths(symbol, count)) / 100)
 }

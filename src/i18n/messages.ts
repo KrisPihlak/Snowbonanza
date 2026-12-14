@@ -4,7 +4,9 @@ export type Locale = (typeof locales)[number]
 
 const en = {
   hud: {
-    credit: 'Credit',
+    balance: 'Balance',
+    deposit: 'Add',
+    wins: 'Wins',
     win: 'Win',
     bet: 'Bet',
     freeSpins: 'Free spins',
@@ -30,6 +32,35 @@ const en = {
   },
   scatter: {
     bonus: 'Bonus',
+  },
+  bank: {
+    nameTitle: 'What should we call you?',
+    nameLabel: 'Name',
+    depositTitle: 'Deposit',
+    depositLabel: 'Amount',
+    depositHint: 'Play money only. Nothing is charged.',
+    enter: 'Play',
+    continue: 'Continue',
+    addTitle: 'Add money',
+    add: 'Add',
+    invalidName: 'Enter a name.',
+    invalidAmount: 'Enter an amount.',
+    accountTitle: 'Use this game on another device',
+    accountHint: 'Choose a code of at least 4 characters. The same name and code bring this balance with you.',
+    codeLabel: 'Code',
+    create: 'Create',
+    login: 'Log in',
+    invalidCode: 'Use 4 to 32 characters.',
+    nameTaken: 'That name is already in use.',
+    rejected: 'That name and code do not match.',
+    close: 'Close',
+    boardTitle: 'Top wins',
+    filter: 'Bet',
+    allBets: 'All',
+    empty: 'No wins yet.',
+    player: 'Player',
+    win: 'Win',
+    bet: 'Bet',
   },
   notice: {
     bonus: 'Bonus',
@@ -58,7 +89,7 @@ const en = {
     clusters: 'Clusters',
     tumbles: 'Tumbles',
     freeSpins: 'Free spins',
-    credits: 'Credits',
+    credits: 'Balance',
     clustersBody:
       'The grid is {columns} columns by {rows} rows. {minimum} or more of the same symbol win when they touch by a side. Corners do not connect. Only the largest matching band is paid for each cluster.',
     tumblesBody:
@@ -68,7 +99,7 @@ const en = {
     multiplierBody:
       'The bonus starts at 5×. Each winning tumble adds 1 to the multiplier, and that multiplier carries into the next free spin. A win is the cluster pay times the multiplier.',
     creditsBody:
-      'You start with {start} virtual credits. Bets are {bets}. This demo does not use real money, and credits cannot be withdrawn.',
+      'You play with the amount you deposit. Bets are {bets}. This is play money: nothing is charged and nothing can be withdrawn.',
     sample: 'Measured return',
     sampleBody:
       '{rounds} simulated rounds — {seeds} seeds of {perSeed}, at a bet of {bet} — returned {rtp} of the stake on average. Those seeds landed between {low} and {high}. About {hit} of paid spins won anything, and free spins came about once every {bonus} paid spins. The largest win in the sample was {max}× the bet. A short session can sit well above or below the average. This is an automated check of this model, not a report from a gaming lab.',
@@ -85,13 +116,15 @@ const en = {
     autoBody:
       'Auto waits a moment between spins. Turbo starts the next spin as soon as the last one finishes. Press the active mode again to stop. Both modes also play free spins. Without them, press Free spin for each one.',
     collectBody:
-      'When the free spins end, play stops and the total is shown. Collect adds it to your credit and returns to the paid game. Auto and Turbo resume only after you collect.',
+      'When the free spins end, play stops and the total is shown. Collect adds it to your balance and returns to the paid game. Auto and Turbo resume only after you collect.',
   },
 }
 
 const et: typeof en = {
   hud: {
-    credit: 'Krediit',
+    balance: 'Saldo',
+    deposit: 'Lisa',
+    wins: 'Võidud',
     win: 'Võit',
     bet: 'Panus',
     freeSpins: 'Tasuta keerutused',
@@ -116,6 +149,35 @@ const et: typeof en = {
     S: 'Virmalised',
   },
   scatter: { bonus: 'Boonus' },
+  bank: {
+    nameTitle: 'Kuidas sind kutsuda?',
+    nameLabel: 'Nimi',
+    depositTitle: 'Sissemakse',
+    depositLabel: 'Summa',
+    depositHint: 'Ainult mänguraha. Midagi ei võeta.',
+    enter: 'Mängi',
+    continue: 'Edasi',
+    addTitle: 'Lisa raha',
+    add: 'Lisa',
+    invalidName: 'Sisesta nimi.',
+    invalidAmount: 'Sisesta summa.',
+    accountTitle: 'Kasuta mängu teises seadmes',
+    accountHint: 'Vali vähemalt 4-märgiline kood. Sama nimi ja kood toovad selle saldo kaasa.',
+    codeLabel: 'Kood',
+    create: 'Loo',
+    login: 'Logi sisse',
+    invalidCode: 'Kasuta 4 kuni 32 märki.',
+    nameTaken: 'See nimi on juba kasutusel.',
+    rejected: 'See nimi ja kood ei klapi.',
+    close: 'Sulge',
+    boardTitle: 'Suurimad võidud',
+    filter: 'Panus',
+    allBets: 'Kõik',
+    empty: 'Võite pole veel.',
+    player: 'Mängija',
+    win: 'Võit',
+    bet: 'Panus',
+  },
   notice: {
     bonus: 'Boonus',
     startTitle: '{count} tasuta keerutust',
@@ -143,7 +205,7 @@ const et: typeof en = {
     clusters: 'Kobarad',
     tumbles: 'Kukkumised',
     freeSpins: 'Tasuta keerutused',
-    credits: 'Krediit',
+    credits: 'Saldo',
     clustersBody:
       'Väljakul on {columns} veergu ja {rows} rida. Võit on {minimum} või enam sama sümbolit, mis puutuvad küljega. Nurgad ei ühenda. Iga kobara eest makstakse ainult suurim sobiv aste.',
     tumblesBody:
@@ -153,7 +215,7 @@ const et: typeof en = {
     multiplierBody:
       'Boonus algab 5× pealt. Iga võitev kukkumine lisab kordajale 1 ja see kordaja kandub järgmisse tasuta keerutusse. Võit on kobara väljamakse korda kordaja.',
     creditsBody:
-      'Alustad {start} virtuaalse krediidi pealt. Panused on {bets}. See demo ei kasuta pärisraha ja krediiti ei saa välja võtta.',
+      'Mängid summaga, mille ise sisse maksad. Panused on {bets}. See on mänguraha: midagi ei võeta ja raha ei saa välja võtta.',
     sample: 'Mõõdetud tootlus',
     sampleBody:
       '{rounds} simuleeritud vooru — {seeds} seemet, igaüks {perSeed} vooru, panusega {bet} — tagastas keskmiselt {rtp} panusest. Need seemned jäid vahemikku {low} kuni {high}. Umbes {hit} tasulistest keerutustest võitis midagi ja tasuta keerutused tulid umbes iga {bonus} tasulise keerutuse järel. Suurim võit selles valimis oli {max}× panus. Lühike mäng võib jääda keskmisest selgelt kõrgemale või madalamale. See on selle mudeli automaatne kontroll, mitte mängulabori aruanne.',
@@ -170,13 +232,15 @@ const et: typeof en = {
     autoBody:
       'Auto ootab keerutuste vahel hetke. Turbo alustab järgmist keerutust kohe, kui eelmine lõpeb. Vajuta aktiivset režiimi uuesti, et peatada. Mõlemad mängivad ka tasuta keerutusi. Ilma nendeta vajuta iga keerutuse jaoks Tasuta keerutus.',
     collectBody:
-      'Kui tasuta keerutused lõpevad, mäng peatub ja kogusumma jääb ekraanile. Võta lisab selle krediiti ja viib tagasi tasulisse mängu. Auto ja Turbo jätkavad alles pärast seda, kui sa võtad võidu.',
+      'Kui tasuta keerutused lõpevad, mäng peatub ja kogusumma jääb ekraanile. Võta lisab selle saldole ja viib tagasi tasulisse mängu. Auto ja Turbo jätkavad alles pärast seda, kui sa võtad võidu.',
   },
 }
 
 const fi: typeof en = {
   hud: {
-    credit: 'Krediitti',
+    balance: 'Saldo',
+    deposit: 'Lisää',
+    wins: 'Voitot',
     win: 'Voitto',
     bet: 'Panos',
     freeSpins: 'Ilmaiskierrokset',
@@ -201,6 +265,35 @@ const fi: typeof en = {
     S: 'Revontuli',
   },
   scatter: { bonus: 'Bonus' },
+  bank: {
+    nameTitle: 'Millä nimellä sinua kutsutaan?',
+    nameLabel: 'Nimi',
+    depositTitle: 'Talletus',
+    depositLabel: 'Summa',
+    depositHint: 'Vain leikkirahaa. Mitään ei veloiteta.',
+    enter: 'Pelaa',
+    continue: 'Jatka',
+    addTitle: 'Lisää rahaa',
+    add: 'Lisää',
+    invalidName: 'Kirjoita nimi.',
+    invalidAmount: 'Kirjoita summa.',
+    accountTitle: 'Käytä peliä toisella laitteella',
+    accountHint: 'Valitse vähintään 4 merkin koodi. Sama nimi ja koodi tuovat tämän saldon mukana.',
+    codeLabel: 'Koodi',
+    create: 'Luo',
+    login: 'Kirjaudu',
+    invalidCode: 'Käytä 4–32 merkkiä.',
+    nameTaken: 'Tämä nimi on jo käytössä.',
+    rejected: 'Nimi ja koodi eivät täsmää.',
+    close: 'Sulje',
+    boardTitle: 'Suurimmat voitot',
+    filter: 'Panos',
+    allBets: 'Kaikki',
+    empty: 'Ei voittoja vielä.',
+    player: 'Pelaaja',
+    win: 'Voitto',
+    bet: 'Panos',
+  },
   notice: {
     bonus: 'Bonus',
     startTitle: '{count} ilmaiskierrosta',
@@ -228,7 +321,7 @@ const fi: typeof en = {
     clusters: 'Rykelmät',
     tumbles: 'Putoamiset',
     freeSpins: 'Ilmaiskierrokset',
-    credits: 'Krediitti',
+    credits: 'Saldo',
     clustersBody:
       'Ruudukko on {columns} saraketta ja {rows} riviä. Voitto syntyy, kun {minimum} tai useampi sama symboli koskettaa toisiaan sivulta. Kulmat eivät yhdistä. Jokaisesta rykelmästä maksetaan vain suurin sopiva taso.',
     tumblesBody:
@@ -238,7 +331,7 @@ const fi: typeof en = {
     multiplierBody:
       'Bonus alkaa kertoimesta 5×. Jokainen voittava putoaminen lisää kertoimeen 1, ja kerroin siirtyy seuraavaan ilmaiskierrokseen. Voitto on rykelmän voitto kertaa kerroin.',
     creditsBody:
-      'Aloitat {start} virtuaalikrediitillä. Panokset ovat {bets}. Tämä demo ei käytä oikeaa rahaa, eikä krediittejä voi nostaa.',
+      'Pelaat summalla, jonka talletat itse. Panokset ovat {bets}. Tämä on leikkirahaa: mitään ei veloiteta eikä rahaa voi nostaa.',
     sample: 'Mitattu palautus',
     sampleBody:
       '{rounds} simuloitua kierrosta — {seeds} siementä, kukin {perSeed} kierrosta, panoksella {bet} — palautti keskimäärin {rtp} panoksesta. Siemenet osuivat välille {low}–{high}. Noin {hit} maksullisista kierroksista voitti jotain, ja ilmaiskierrokset tulivat noin joka {bonus}. maksullisella kierroksella. Suurin voitto otoksessa oli {max}× panos. Lyhyt peli voi jäädä selvästi keskiarvon ylä- tai alapuolelle. Tämä on tämän mallin automaattinen tarkistus, ei pelilaboratorion raportti.',
@@ -255,7 +348,7 @@ const fi: typeof en = {
     autoBody:
       'Auto odottaa hetken kierrosten välillä. Turbo aloittaa seuraavan kierroksen heti, kun edellinen päättyy. Paina käytössä olevaa tilaa uudelleen pysäyttääksesi. Molemmat pelaavat myös ilmaiskierrokset. Ilman niitä paina Ilmaiskierros jokaista kierrosta varten.',
     collectBody:
-      'Kun ilmaiskierrokset päättyvät, peli pysähtyy ja kokonaisvoitto näytetään. Kerää lisää sen krediittiin ja palaa maksulliseen peliin. Auto ja Turbo jatkavat vasta, kun keräät voiton.',
+      'Kun ilmaiskierrokset päättyvät, peli pysähtyy ja kokonaisvoitto näytetään. Kerää lisää sen saldoon ja palaa maksulliseen peliin. Auto ja Turbo jatkavat vasta, kun keräät voiton.',
   },
 }
 
