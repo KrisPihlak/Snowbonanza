@@ -75,6 +75,22 @@ async function keepBest(db: WinsDatabase, entry: { name: string; win: number; be
     .run()
 }
 
+async function playerLeaderboard(db: WinsDatabase) {
+  const { results } = await db
+    .prepare(
+      `SELECT name, win, bet FROM (
+        SELECT name, win, bet,
+          ROW_NUMBER() OVER (
+            PARTITION BY name COLLATE NOCASE ORDER BY win DESC, bet DESC, id ASC
+          ) AS position
+        FROM wins
+      ) WHERE position = 1
+      ORDER BY win DESC, bet DESC, name COLLATE NOCASE ASC`,
+    )
+    .all<{ name: string; win: number; bet: number }>()
+  return results ?? []
+}
+
 export async function handleWins(request: Request, db: WinsDatabase | undefined): Promise<Response> {
   if (!db) return Response.json({ error: 'database unavailable' }, { status: 503 })
 
@@ -85,7 +101,9 @@ export async function handleWins(request: Request, db: WinsDatabase | undefined)
   }
 
   if (request.method === 'GET') {
-    const bet = listedBet(new URL(request.url))
+    const url = new URL(request.url)
+    if (url.searchParams.get('view') === 'players') return Response.json(await playerLeaderboard(db))
+    const bet = listedBet(url)
     if (bet === undefined) return Response.json({ error: 'invalid bet' }, { status: 400 })
     return Response.json(await topTen(db, bet))
   }

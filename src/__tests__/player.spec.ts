@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { filterTopWins, rememberWin, type TopWin } from '../game/player'
+import { bestPlayerWins, filterTopWins, rememberWin, type TopWin } from '../game/player'
 
 function win(name: string, amount: number, bet: number): TopWin {
   return { name, win: amount, bet }
 }
 
 describe('rememberWin', () => {
+  it('lists each player once across bets without limiting the number of players', () => {
+    const entries = Array.from({ length: 12 }, (_, index) => win(`Player ${index}`, index + 1, 10))
+    expect(
+      bestPlayerWins([...entries, win('Ada', 900, 20), win('Ada', 100, 160), win('ada', 900, 40)]),
+    ).toEqual([win('ada', 900, 40), ...entries.toReversed()])
+  })
+
   it('keeps the largest wins and the bet that produced them', () => {
     const entries = [win('Ada', 40, 10), win('Bo', 18, 20)]
     const next = rememberWin(entries, win('Ada', 90, 40))

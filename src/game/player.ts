@@ -90,6 +90,15 @@ export function filterTopWins(entries: readonly TopWin[], bet: number | null): T
   return matching.slice(0, topWinLimit)
 }
 
+export function bestPlayerWins(entries: readonly TopWin[]): TopWin[] {
+  const best = new Map<string, TopWin>()
+  for (const entry of bestByPlayerAndBet(entries)) {
+    const key = entry.name.toLowerCase()
+    if (!best.has(key)) best.set(key, entry)
+  }
+  return [...best.values()]
+}
+
 export function readToken(): string {
   try {
     return localStorage.getItem(tokenKey) ?? ''

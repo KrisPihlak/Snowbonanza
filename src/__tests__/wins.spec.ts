@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { DatabaseSync } from 'node:sqlite'
 import { handleWins, type WinsDatabase } from '../../worker/wins'
 
 function memoryDb(): WinsDatabase & { rows: { name: string; win: number; bet: number }[] } {
@@ -59,6 +60,45 @@ function memoryDb(): WinsDatabase & { rows: { name: string; win: number; bet: nu
 }
 
 describe('shared wins', () => {
+  it('lists every player once with the bet from their biggest win', async () => {
+    const sqlite = new DatabaseSync(':memory:')
+    try {
+      sqlite.exec('CREATE TABLE wins (id INTEGER PRIMARY KEY, name TEXT, win INTEGER, bet INTEGER)')
+      const insert = sqlite.prepare('INSERT INTO wins (name, win, bet) VALUES (?, ?, ?)')
+      insert.run('Ada', 900, 20)
+      insert.run('Ada', 100, 160)
+      insert.run('ada', 900, 40)
+      insert.run('Bo', 900, 10)
+      for (let index = 0; index < 12; index++) insert.run(`Player ${index}`, 80 - index, 10)
+      const db: WinsDatabase = {
+        prepare(query) {
+          return {
+            bind() {
+              throw new Error('No bindings expected')
+            },
+            async run() {
+              sqlite.exec(query)
+            },
+            async all<T>() {
+              return { results: sqlite.prepare(query).all() as T[] }
+            },
+          }
+        },
+      }
+      const response = await handleWins(new Request('https://snowbonanza.test/api/wins?view=players'), db)
+      expect(response.status).toBe(200)
+      const rows = (await response.json()) as { name: string; win: number; bet: number }[]
+      expect(rows).toHaveLength(14)
+      expect(rows.slice(0, 2)).toEqual([
+        { name: 'ada', win: 900, bet: 40 },
+        { name: 'Bo', win: 900, bet: 10 },
+      ])
+      expect(rows.at(-1)).toEqual({ name: 'Player 11', win: 69, bet: 10 })
+    } finally {
+      sqlite.close()
+    }
+  })
+
   it('stores a win and returns the top ten with the bet', async () => {
     const db = memoryDb()
     const posted = await handleWins(

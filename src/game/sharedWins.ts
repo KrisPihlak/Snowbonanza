@@ -11,7 +11,7 @@ export function normalizeWin(body: unknown): TopWin | null {
   return { name, win: record.win, bet: record.bet }
 }
 
-export function parseTopWins(body: unknown): TopWin[] | null {
+function parseWins(body: unknown): TopWin[] | null {
   if (!Array.isArray(body)) return null
   const entries: TopWin[] = []
   for (const item of body) {
@@ -19,7 +19,22 @@ export function parseTopWins(body: unknown): TopWin[] | null {
     if (!entry) return null
     entries.push(entry)
   }
-  return entries.slice(0, topWinLimit)
+  return entries
+}
+
+export function parseTopWins(body: unknown): TopWin[] | null {
+  return parseWins(body)?.slice(0, topWinLimit) ?? null
+}
+
+/** One best win per player, including players outside the top ten. */
+export async function fetchPlayerWins(): Promise<TopWin[] | null> {
+  try {
+    const response = await fetch('/api/wins?view=players')
+    if (!response.ok) return null
+    return parseWins(await response.json())
+  } catch {
+    return null
+  }
 }
 
 /** The shared board. Null means this visit has no database, so the game keeps a local list. */

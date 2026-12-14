@@ -6,6 +6,7 @@ import { minimumClusterSize } from './game/clusters'
 import { gridSize } from './game/grid'
 import { createRandom, createSymbolSource, type SymbolSource } from './game/random'
 import {
+  bestPlayerWins,
   clearToken,
   filterTopWins,
   readBalance,
@@ -30,7 +31,7 @@ import {
 } from './game/account'
 import { betLevels, createSession, deposit, eurosToCents, formatEuros, settle, stepBet, type Session } from './game/session'
 import { publishedSample } from './game/publishedSample'
-import { fetchTopWins, submitTopWin } from './game/sharedWins'
+import { fetchPlayerWins, fetchTopWins, submitTopWin } from './game/sharedWins'
 import { fillGrid, finalGrid, scatterCells, type Cascade } from './game/spin'
 import {
   clusterWin,
@@ -116,6 +117,7 @@ const freeSpinsLeft = computed(() => {
 const playerName = ref(readPlayerName())
 const topWins = ref<TopWin[]>(readTopWins())
 const boardRows = ref<TopWin[]>([])
+const playerRows = ref<TopWin[]>([])
 const boardBet = ref('all')
 const accountGate = ref<'checking' | 'local' | 'server'>('checking')
 const accountReady = ref(false)
@@ -677,7 +679,8 @@ async function loadBoard() {
 
 async function openWins() {
   if (!canOpenWins.value) return
-  await loadBoard()
+  const [, players] = await Promise.all([loadBoard(), fetchPlayerWins()])
+  playerRows.value = players ?? bestPlayerWins(topWins.value)
   winsOpen.value = true
 }
 
@@ -1080,7 +1083,7 @@ onMounted(() => {
               </select>
             </label>
             <p v-if="boardRows.length === 0" class="guide-note">{{ t('bank.empty') }}</p>
-            <table v-else class="wins-table">
+            <table v-else class="wins-table" data-testid="top-wins-table">
               <thead>
                 <tr>
                   <th>{{ t('bank.player') }}</th>
@@ -1100,6 +1103,31 @@ onMounted(() => {
                 </tr>
               </tbody>
             </table>
+            <section class="player-leaderboard" data-testid="player-leaderboard">
+              <h3>{{ t('bank.playersTitle') }}</h3>
+              <p class="guide-note">{{ t('bank.playersHint') }}</p>
+              <p v-if="playerRows.length === 0" class="guide-note">{{ t('bank.empty') }}</p>
+              <table v-else class="wins-table">
+                <thead>
+                  <tr>
+                    <th>{{ t('bank.player') }}</th>
+                    <th>{{ t('bank.biggestWin') }}</th>
+                    <th>{{ t('bank.bet') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="entry in playerRows"
+                    :key="entry.name"
+                    :class="{ 'win-max': entry.bet > 0 && entry.win >= entry.bet * maxWinMultiplier }"
+                  >
+                    <td>{{ entry.name }}</td>
+                    <td>{{ money(entry.win) }}</td>
+                    <td>{{ money(entry.bet) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
           </div>
         </div>
       </div>
@@ -1871,6 +1899,10 @@ button:disabled {
 .wins-table {
   width: 100%;
   border-collapse: collapse;
+}
+
+.player-leaderboard {
+  margin-top: 28px;
 }
 
 .wins-table th,

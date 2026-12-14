@@ -173,6 +173,7 @@ describe('App', () => {
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     setLocale('en')
     localStorage.clear()
   })
@@ -314,7 +315,40 @@ describe('App', () => {
     await board.get('[data-testid="leaderboard-bet"]').setValue(String(betLevels[1]))
     await flushPromises()
     expect(board.text()).toContain('No wins yet.')
-    expect(board.text()).not.toContain(won)
+    expect(board.find('[data-testid="top-wins-table"]').exists()).toBe(false)
+    expect(board.get('[data-testid="player-leaderboard"]').text()).toContain(won)
+  })
+
+  it('shows all players independently of the scoreboard bet filter', async () => {
+    const players = Array.from({ length: 12 }, (_, index) => ({
+      name: `Player ${index}`,
+      win: 900 - index,
+      bet: betLevels[0],
+    }))
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const path = String(input)
+      if (path === '/api/wins?view=players') return Response.json(players)
+      if (path === '/api/wins') return Response.json([players[0]])
+      if (path.startsWith('/api/wins?bet=')) return Response.json([])
+      return new Response(null, { status: 503 })
+    })
+    const wrapper = mountWith(quiet())
+    await flushPromises()
+    await wrapper.get('[data-testid="wins-open"]').trigger('click')
+    await flushPromises()
+
+    const leaderboard = wrapper.get('[data-testid="player-leaderboard"]')
+    expect(leaderboard.findAll('tbody tr')).toHaveLength(12)
+    expect(leaderboard.get('tbody tr').text()).toContain('Player 0')
+    expect(leaderboard.get('tbody tr').text()).toContain(formatEuros(900))
+    expect(leaderboard.get('tbody tr').text()).toContain(formatEuros(betLevels[0]))
+    expect(leaderboard.text()).toContain('Player 11')
+
+    await wrapper.get('[data-testid="leaderboard-bet"]').setValue(String(betLevels[1]))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="top-wins-table"]').exists()).toBe(false)
+    expect(leaderboard.findAll('tbody tr')).toHaveLength(12)
+    wrapper.unmount()
   })
 
   it('shows a free-spin multiplier and waits for the next spin', async () => {
