@@ -1,10 +1,20 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useTemplateRef } from 'vue'
 import GameCanvas from './components/GameCanvas.vue'
-import { freeSpinsAwarded, playRound, type RoundResult } from './game/bonus'
+import { freeSpinsAwarded, maxFreeSpins, playRound, type RoundResult } from './game/bonus'
+import { minimumClusterSize } from './game/clusters'
+import { gridSize } from './game/grid'
 import { createRandom, createSymbolSource, type SymbolSource } from './game/random'
-import { betLevels, createSession, settle, stepBet, type Session } from './game/session'
+import { betLevels, createSession, settle, startingBalance, stepBet, type Session } from './game/session'
 import { fillGrid, finalGrid, scatterCells, type Cascade } from './game/spin'
+import {
+  clusterWin,
+  payingSymbolIds,
+  payoutHundredths,
+  symbolTier,
+  type SymbolId,
+} from './game/symbols'
+import { symbolStyle } from './rendering/symbolStyle'
 
 const props = defineProps<{
   /** Test seam. The opening grid uses its own random source. */
@@ -30,6 +40,8 @@ const notice = ref<Notice | null>(null)
 const scatterFind = ref<number | null>(null)
 const winPop = ref<{ id: number; win: number; multiplier: number } | null>(null)
 const finaleShown = ref(0)
+const guideOpen = ref(false)
+const guideTab = ref<'paytable' | 'rules' | 'controls'>('paytable')
 let winSerial = 0
 let finaleTimer: ReturnType<typeof setInterval> | undefined
 
@@ -63,10 +75,55 @@ const freeSpinsLeft = computed(() => {
 })
 
 const canSpin = computed(() => {
-  if (autoMode.value !== 'off' || notice.value || phase.value === 'spinning') return false
+  if (autoMode.value !== 'off' || notice.value || guideOpen.value || phase.value === 'spinning') {
+    return false
+  }
   if (phase.value === 'feature') return true
   return session.value.balance >= session.value.bet
 })
+
+const canOpenGuide = computed(
+  () => autoMode.value === 'off' && !notice.value && scatterFind.value === null && phase.value !== 'spinning',
+)
+
+const lowSymbols = payingSymbolIds.filter((id) => symbolTier(id) === 'low')
+const highSymbols = payingSymbolIds.filter((id) => symbolTier(id) === 'high')
+const maxCluster = gridSize.columns * gridSize.rows
+
+function payLines(symbol: SymbolId, bet: number) {
+  const lines: { count: string; amount: string }[] = []
+  let count = minimumClusterSize
+  while (count <= maxCluster) {
+    const hundredths = payoutHundredths(symbol, count)
+    if (hundredths <= 0) {
+      count += 1
+      continue
+    }
+    let end = count
+    while (end < maxCluster && payoutHundredths(symbol, end + 1) === hundredths) end += 1
+    const countLabel = end >= maxCluster ? `${count}+` : end === count ? `${count}` : `${count}–${end}`
+    lines.push({ count: countLabel, amount: credits(clusterWin(symbol, count, bet)) })
+    count = end + 1
+  }
+  return lines
+}
+
+const lowPays = computed(() => payLines('L1', session.value.bet))
+const highPays = computed(() => payLines('H1', session.value.bet))
+const scatterAwards = [4, 5, 6].map((count) => ({
+  count: count === 6 ? '6+' : String(count),
+  spins: freeSpinsAwarded(count),
+}))
+
+function openGuide() {
+  if (!canOpenGuide.value) return
+  guideTab.value = 'paytable'
+  guideOpen.value = true
+}
+
+function closeGuide() {
+  guideOpen.value = false
+}
 
 const betsOpen = computed(() => autoMode.value === 'off' && phase.value === 'idle')
 const canLowerBet = computed(() => betsOpen.value && session.value.bet !== betLevels[0])
@@ -103,10 +160,8 @@ function setAutoMode(mode: 'auto' | 'turbo') {
   }
   autoMode.value = mode
   clearAutoTimer()
-  if (notice.value?.kind === 'collect') {
-    dismissNotice()
-    return
-  }
+  // The feature result stays up until Collect, even if autoplay is switched on.
+  if (notice.value?.kind === 'collect') return
   if (notice.value) notice.value = null
   continueAuto(true)
 }
@@ -199,7 +254,7 @@ function dismissNotice() {
 }
 
 async function onSpin() {
-  if (notice.value || phase.value === 'spinning' || !canvas.value) return
+  if (notice.value || guideOpen.value || phase.value === 'spinning' || !canvas.value) return
   if (phase.value === 'feature') {
     await playFreeSpin()
     return
@@ -258,8 +313,7 @@ async function playFreeSpin() {
 
   const spin = round.freeSpins[current.index]
   if (spin === undefined) {
-    if (autoMode.value !== 'off') finishFeature()
-    else offerCollect(round)
+    offerCollect(round)
     return
   }
 
@@ -299,8 +353,7 @@ async function playFreeSpin() {
   }
 
   if (current.index >= current.announced) {
-    if (autoMode.value !== 'off') finishFeature()
-    else offerCollect(round)
+    offerCollect(round)
     return
   }
 
@@ -317,13 +370,8 @@ function offerCollect(round: RoundResult) {
     action: 'Collect',
   }
   phase.value = 'feature'
-  startFinale(round.totalWin)
-  if (autoMode.value === 'off') return
   clearAutoTimer()
-  autoTimer = setTimeout(() => {
-    autoTimer = undefined
-    if (notice.value?.kind === 'collect') dismissNotice()
-  }, 1600)
+  startFinale(round.totalWin)
 }
 
 function finishFeature() {
@@ -359,6 +407,16 @@ function clearFeature() {
 <template>
   <div class="app">
     <div class="stage">
+      <button
+        type="button"
+        v-show="!guideOpen"
+        class="guide-open"
+        data-testid="guide-open"
+        :disabled="!canOpenGuide"
+        @click="openGuide"
+      >
+        i
+      </button>
       <GameCanvas ref="canvas" @ready="showOpeningGrid" />
       <div class="drift" aria-hidden="true">
         <i v-for="flake in flakes" :key="flake.id" class="flake" :style="flake.style" />
@@ -463,6 +521,161 @@ function clearFeature() {
           <button type="button" class="spin" data-testid="feature-continue" @click="dismissNotice">
             {{ notice.action }}
           </button>
+        </div>
+      </div>
+      <div
+        v-if="guideOpen"
+        class="guide"
+        data-testid="game-guide"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="guide-title"
+        @keydown.esc.window="closeGuide"
+      >
+        <div class="guide-sheet">
+          <header class="guide-head">
+            <div>
+              <p class="notice-kicker">Snowbonanza</p>
+              <h2 id="guide-title">Game guide</h2>
+            </div>
+            <button type="button" class="guide-close" data-testid="guide-close" @click="closeGuide">
+              Close
+            </button>
+          </header>
+          <div class="guide-tabs" role="tablist" aria-label="Guide sections">
+            <button
+              type="button"
+              role="tab"
+              data-testid="guide-tab-paytable"
+              :aria-selected="guideTab === 'paytable'"
+              :class="{ 'guide-tab-on': guideTab === 'paytable' }"
+              @click="guideTab = 'paytable'"
+            >
+              Paytable
+            </button>
+            <button
+              type="button"
+              role="tab"
+              data-testid="guide-tab-rules"
+              :aria-selected="guideTab === 'rules'"
+              :class="{ 'guide-tab-on': guideTab === 'rules' }"
+              @click="guideTab = 'rules'"
+            >
+              Rules
+            </button>
+            <button
+              type="button"
+              role="tab"
+              data-testid="guide-tab-controls"
+              :aria-selected="guideTab === 'controls'"
+              :class="{ 'guide-tab-on': guideTab === 'controls' }"
+              @click="guideTab = 'controls'"
+            >
+              Controls
+            </button>
+          </div>
+          <div class="guide-body">
+            <section v-if="guideTab === 'paytable'" class="guide-section">
+              <p class="guide-note">Pays for your current bet of {{ credits(session.bet) }}.</p>
+              <article class="pay-group">
+                <div class="pay-icons">
+                  <figure v-for="id in lowSymbols" :key="id">
+                    <img :src="symbolStyle[id].src" :alt="symbolStyle[id].label" />
+                    <figcaption>{{ symbolStyle[id].label }}</figcaption>
+                  </figure>
+                </div>
+                <table>
+                  <tbody>
+                    <tr v-for="line in lowPays" :key="line.count">
+                      <th scope="row">{{ line.count }}</th>
+                      <td>{{ line.amount }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </article>
+              <article class="pay-group">
+                <div class="pay-icons">
+                  <figure v-for="id in highSymbols" :key="id">
+                    <img :src="symbolStyle[id].src" :alt="symbolStyle[id].label" />
+                    <figcaption>{{ symbolStyle[id].label }}</figcaption>
+                  </figure>
+                </div>
+                <table>
+                  <tbody>
+                    <tr v-for="line in highPays" :key="line.count">
+                      <th scope="row">{{ line.count }}</th>
+                      <td>{{ line.amount }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </article>
+              <article class="pay-group pay-scatter">
+                <div class="pay-icons">
+                  <figure>
+                    <img :src="symbolStyle.S.src" :alt="symbolStyle.S.label" />
+                    <figcaption>{{ symbolStyle.S.label }}</figcaption>
+                  </figure>
+                </div>
+                <div>
+                  <p>The aurora pays nothing on its own. It awards free spins when enough remain after the tumbles.</p>
+                  <table>
+                    <tbody>
+                      <tr v-for="award in scatterAwards" :key="award.count">
+                        <th scope="row">{{ award.count }}</th>
+                        <td>{{ award.spins }} free spins</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </article>
+            </section>
+            <section v-else-if="guideTab === 'rules'" class="guide-section">
+              <h3>Clusters</h3>
+              <p>
+                The grid is {{ gridSize.columns }} columns by {{ gridSize.rows }} rows.
+                {{ minimumClusterSize }} or more of the same symbol win when they touch by a side.
+                Corners do not connect. Only the largest matching band is paid for each cluster.
+              </p>
+              <h3>Tumbles</h3>
+              <p>
+                Winning symbols disappear. Symbols above them fall down, and new ones drop in from the top.
+                The spin continues until no cluster remains. In the base game every win is paid at 1×.
+              </p>
+              <h3>Free spins</h3>
+              <p>
+                Auroras stay on the grid through the tumbles and are counted when the spin settles.
+                4 award 20 free spins, 5 award 25, and 6 or more award 30. The same count can award more
+                free spins during the feature. The feature stops at {{ maxFreeSpins }} free spins.
+              </p>
+              <p>
+                The bonus starts at 5×. Each winning tumble adds 1 to the multiplier, and that multiplier
+                carries into the next free spin. A win is the cluster pay times the multiplier.
+              </p>
+              <h3>Credits</h3>
+              <p>
+                You start with {{ credits(startingBalance) }} virtual credits. Bets are
+                {{ betLevels.map((level) => credits(level)).join(', ') }}. This demo does not use real
+                money, and credits cannot be withdrawn.
+              </p>
+            </section>
+            <section v-else class="guide-section">
+              <h3>Spin</h3>
+              <p>Spin plays one round at the current bet. The bet is taken when the spin starts.</p>
+              <h3>Bet</h3>
+              <p>− and + change the bet between paid rounds. The bet stays locked during a spin, autoplay, and free spins.</p>
+              <h3>Auto and Turbo</h3>
+              <p>
+                Auto waits a moment between spins. Turbo starts the next spin as soon as the last one finishes.
+                Press the active mode again to stop. Both modes also play free spins. Without them, press
+                Free spin for each one.
+              </p>
+              <h3>Collect</h3>
+              <p>
+                When the free spins end, play stops and the total is shown. Collect adds it to your credit
+                and returns to the paid game. Auto and Turbo resume only after you collect.
+              </p>
+            </section>
+          </div>
         </div>
       </div>
     </div>
@@ -978,6 +1191,199 @@ button:disabled {
   100% {
     transform: translateX(130%);
   }
+}
+
+.guide-open {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 4;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(226, 246, 255, 0.55);
+  border-radius: 50%;
+  background: linear-gradient(180deg, rgba(22, 48, 74, 0.78), rgba(6, 14, 28, 0.82));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  color: #e7f6ff;
+  font-family: Cinzel, Georgia, serif;
+  font-size: 18px;
+  font-style: italic;
+  font-weight: 700;
+}
+
+.guide {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px 24px;
+  background: rgba(4, 10, 22, 0.78);
+}
+
+.guide-sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(680px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  border: 1px solid rgba(226, 246, 255, 0.55);
+  border-radius: 28px;
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(120, 196, 230, 0.22), transparent 42%),
+    linear-gradient(180deg, rgba(16, 40, 68, 0.97), rgba(5, 14, 28, 0.97));
+  box-shadow:
+    0 0 0 6px rgba(90, 170, 210, 0.14),
+    0 18px 48px rgba(0, 0, 0, 0.35);
+}
+
+.guide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 18px 8px 22px;
+}
+
+.guide-head h2 {
+  margin: 2px 0 0;
+  color: #ffe7a8;
+  font-family: Cinzel, Georgia, serif;
+  font-size: 28px;
+  font-weight: 900;
+}
+
+.guide-close {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid rgba(226, 246, 255, 0.4);
+  border-radius: 999px;
+  background: transparent;
+  color: #e7f2fb;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.guide-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 8px 18px 0;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(6, 16, 32, 0.55);
+}
+
+.guide-tabs button {
+  flex: 1;
+  height: 30px;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(214, 232, 248, 0.7);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.guide-tab-on {
+  background: linear-gradient(180deg, #f8feff, #7ee7ff) !important;
+  color: #06263a !important;
+}
+
+.guide-body {
+  overflow: auto;
+  padding: 16px 22px 22px;
+}
+
+.guide-section h3 {
+  margin: 14px 0 4px;
+  color: #ffe7a8;
+  font-family: Cinzel, Georgia, serif;
+  font-size: 16px;
+}
+
+.guide-section h3:first-child {
+  margin-top: 0;
+}
+
+.guide-section p,
+.guide-note {
+  margin: 0 0 8px;
+  color: #d5e4f2;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.pay-group {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px 18px;
+  align-items: center;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(186, 224, 255, 0.16);
+}
+
+.pay-group:first-of-type {
+  margin-top: 4px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.pay-icons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.pay-icons figure {
+  width: 64px;
+  margin: 0;
+  text-align: center;
+}
+
+.pay-icons img {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+}
+
+.pay-icons figcaption {
+  color: rgba(214, 232, 248, 0.75);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.guide-section table {
+  border-collapse: collapse;
+  color: #e7f2fb;
+  font-variant-numeric: tabular-nums;
+}
+
+.guide-section th,
+.guide-section td {
+  padding: 3px 0 3px 16px;
+  text-align: right;
+}
+
+.guide-section th {
+  color: rgba(190, 220, 240, 0.7);
+  font-weight: 700;
+}
+
+.guide-section td {
+  color: #ffe7a8;
+  font-family: Cinzel, Georgia, serif;
+  font-weight: 700;
+}
+
+.pay-scatter p {
+  margin-bottom: 8px;
 }
 
 @keyframes credit-pop {

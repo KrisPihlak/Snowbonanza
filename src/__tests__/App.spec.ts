@@ -146,6 +146,22 @@ async function spin(wrapper: VueWrapper) {
   await flushPromises()
 }
 
+/** Turbo stops on every bonus result. Collect until the credits are gone. */
+async function collectUntilBroke(wrapper: VueWrapper) {
+  for (let step = 0; step < 400; step++) {
+    await flushPromises()
+    const notice = wrapper.find('[data-testid="feature-notice"]')
+    if (notice.exists()) {
+      expect(notice.text()).toContain('Free spins complete')
+      await wrapper.get('[data-testid="feature-continue"]').trigger('click')
+      continue
+    }
+    const credit = wrapper.get('[data-testid="balance"]').text().replace(/\s+/g, ' ').trim()
+    if (credit === 'Credit 0') return
+  }
+  throw new Error('turbo did not reach Credit 0')
+}
+
 describe('App', () => {
   it('mounts the board and settles a spin', async () => {
     const wrapper = mountWith(quiet())
@@ -163,6 +179,32 @@ describe('App', () => {
     expect(wrapper.get('[data-testid="spin"]').attributes('disabled')).toBeUndefined()
     expect(wrapper.find('[data-testid="win-pop"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="feature-notice"]').exists()).toBe(false)
+  })
+
+  it('opens the game guide at the current bet', async () => {
+    const wrapper = mountWith(quiet())
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="game-guide"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="guide-open"]').trigger('click')
+
+    const guide = wrapper.get('[data-testid="game-guide"]')
+    expect(guide.text()).toContain(String(clusterWin('L1', 5, 10)))
+    expect(guide.text()).toContain(String(clusterWin('H1', 5, 10)))
+    expect(guide.text()).toContain('20 free spins')
+    expect(wrapper.get('[data-testid="spin"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.get('[data-testid="guide-tab-rules"]').trigger('click')
+    expect(guide.text()).toContain('5 or more')
+    expect(guide.text()).toContain('virtual credits')
+
+    await wrapper.get('[data-testid="guide-tab-controls"]').trigger('click')
+    expect(guide.text()).toContain('Turbo')
+    expect(guide.text()).toContain('Collect')
+
+    await wrapper.get('[data-testid="guide-close"]').trigger('click')
+    expect(wrapper.find('[data-testid="game-guide"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="spin"]').attributes('disabled')).toBeUndefined()
   })
 
   it('shows the amount of a winning cascade', async () => {
@@ -289,19 +331,23 @@ describe('App', () => {
     expect(wrapper.find('[data-testid="feature-notice"]').exists()).toBe(false)
   })
 
-  it('plays the free spins when turbo is on, then keeps going', async () => {
+  it('stops when free spins end until the win is collected', async () => {
     const wrapper = mountWith(fromScript(fillOrder(scatters)))
     await flushPromises()
-    vi.useFakeTimers()
     await wrapper.get('[data-testid="turbo-spin"]').trigger('click')
     await flushPromises()
-    await vi.runAllTimersAsync()
+
+    const notice = wrapper.get('[data-testid="feature-notice"]')
+    expect(notice.text()).toContain('Free spins complete')
+    expect(notice.text()).toContain('Win 0')
+    expect(wrapper.get('[data-testid="balance"]').text()).toContain('990')
+
+    await collectUntilBroke(wrapper)
 
     expect(wrapper.get('[data-testid="balance"]').text().replace(/\s+/g, ' ').trim()).toBe('Credit 0')
     expect(wrapper.find('[data-testid="feature-notice"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="free-spins"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="turbo-spin"]').attributes('aria-pressed')).toBe('false')
-    vi.useRealTimers()
   })
 
   it('waits between spins in the slower auto mode', async () => {
@@ -322,14 +368,16 @@ describe('App', () => {
     await spin(wrapper)
 
     expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('20 free spins')
-    vi.useFakeTimers()
     await wrapper.get('[data-testid="turbo-spin"]').trigger('click')
     await flushPromises()
-    await vi.runAllTimersAsync()
+
+    expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('Free spins complete')
+    expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('Win 0')
+
+    await collectUntilBroke(wrapper)
 
     expect(wrapper.get('[data-testid="balance"]').text().replace(/\s+/g, ' ').trim()).toBe('Credit 0')
     expect(wrapper.find('[data-testid="feature-notice"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="free-spins"]').exists()).toBe(false)
-    vi.useRealTimers()
   })
 })
