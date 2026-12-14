@@ -29,6 +29,41 @@ export function fitDesign(screenWidth: number, screenHeight: number): DesignFram
   }
 }
 
+/** Matches the icy sheet drawn around the symbols. */
+const fieldPad = 28
+const narrowWidth = 720
+
+/**
+ * On a phone the 1280×720 design is much wider than the screen, so letterboxing
+ * leaves a tiny grid. Fit the title and the sheet to the space above the console instead.
+ */
+export function fitBoard(screenWidth: number, screenHeight: number, reservedBottom: number): DesignFrame {
+  const playHeight = Math.max(screenHeight - reservedBottom, 1)
+  if (screenWidth >= narrowWidth) return fitDesign(screenWidth, playHeight)
+
+  const bounds = gridBounds()
+  const content = {
+    x: bounds.x - fieldPad,
+    y: 28,
+    width: bounds.width + fieldPad * 2,
+    height: bounds.y + bounds.height + fieldPad - 28,
+  }
+  const marginX = 8
+  const marginTop = 76
+  const scale = Math.min(
+    (screenWidth - marginX * 2) / content.width,
+    (playHeight - marginTop) / content.height,
+  )
+  const contentHeight = content.height * scale
+  const top = marginTop + Math.max(0, (playHeight - marginTop - contentHeight) / 2)
+
+  return {
+    scale,
+    x: (screenWidth - content.width * scale) / 2 - content.x * scale,
+    y: top - content.y * scale,
+  }
+}
+
 export function gridBounds() {
   const width = gridSize.columns * symbolSize + (gridSize.columns - 1) * symbolGap
   const height = gridSize.rows * symbolSize + (gridSize.rows - 1) * symbolGap

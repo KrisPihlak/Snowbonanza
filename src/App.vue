@@ -1443,6 +1443,79 @@ button:disabled {
   margin-bottom: 8px;
 }
 
+@media (max-width: 720px) {
+  .hud {
+    right: 8px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    left: 8px;
+    gap: 6px;
+    width: auto;
+    max-width: none;
+    padding: 6px;
+    border-radius: 18px;
+    transform: none;
+  }
+
+  .readout {
+    flex: 1 1 28%;
+    min-width: 0;
+    padding: 3px 8px 4px;
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+
+  .readout strong {
+    font-size: 17px;
+  }
+
+  .bet {
+    flex: 1 1 100%;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .bet .readout {
+    flex: 0 0 auto;
+  }
+
+  .bet button {
+    width: 28px;
+    height: 28px;
+    font-size: 16px;
+  }
+
+  .play {
+    flex: 1 1 100%;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .spin {
+    min-width: 0;
+    height: 40px;
+    padding: 0 16px;
+    font-size: 15px;
+    letter-spacing: 0.08em;
+    box-shadow:
+      0 0 0 3px rgba(90, 180, 220, 0.22),
+      0 6px 14px rgba(40, 160, 210, 0.3),
+      inset 0 1px 0 #fff;
+  }
+
+  .notice {
+    inset: 0 0 148px;
+  }
+
+  .notice-card h2 {
+    font-size: 30px;
+  }
+
+  .win-amount {
+    font-size: 48px;
+  }
+}
+
 @keyframes credit-pop {
   from {
     transform: scale(1.18);

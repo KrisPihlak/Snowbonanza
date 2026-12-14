@@ -4,7 +4,7 @@ import { Application, Assets, Container, Graphics, Sprite, type Texture } from '
 import type { Cell, Grid } from '../game/grid'
 import type { Cascade, SpinResult } from '../game/spin'
 import { BoardView } from '../rendering/boardView'
-import { designSize, fitDesign } from '../rendering/layout'
+import { designSize, fitBoard } from '../rendering/layout'
 import { loadSymbolArt, sceneReady } from '../rendering/loadArt'
 
 const emit = defineEmits<{ ready: [] }>()
@@ -18,11 +18,17 @@ let onResize: ((width: number, height: number) => void) | null = null
 let onIdle: (() => void) | null = null
 let disposed = false
 
-/** Room left under the board for the floating console. */
-const controlBand = 108
+function reservedBottom(hostEl: HTMLElement) {
+  const footer = hostEl.parentElement?.querySelector('footer')
+  if (!(footer instanceof HTMLElement)) return 108
+  const footerRect = footer.getBoundingClientRect()
+  if (footerRect.height === 0) return 108
+  const hostRect = hostEl.getBoundingClientRect()
+  return Math.max(72, hostRect.bottom - footerRect.top + 12)
+}
 
-function placeBoard(view: Container, width: number, height: number) {
-  const frame = fitDesign(width, Math.max(height - controlBand, 320))
+function placeBoard(view: Container, hostEl: HTMLElement, width: number, height: number) {
+  const frame = fitBoard(width, height, reservedBottom(hostEl))
   view.scale.set(frame.scale)
   view.position.set(frame.x, frame.y)
 }
@@ -100,13 +106,13 @@ onMounted(async () => {
   const view = new BoardView()
   const backdrop = createBackdrop(pixi.screen.width, pixi.screen.height)
   pixi.stage.addChild(backdrop.view, view.root)
-  placeBoard(view.root, pixi.screen.width, pixi.screen.height)
+  placeBoard(view.root, hostEl, pixi.screen.width, pixi.screen.height)
 
   onIdle = () => view.pulseFrame(pixi.ticker.deltaMS)
   pixi.ticker.add(onIdle)
 
   onResize = (width, height) => {
-    placeBoard(view.root, width, height)
+    placeBoard(view.root, hostEl, width, height)
     if (backdrop.scene) coverScene(backdrop.scene, width, height)
   }
   pixi.renderer.on('resize', onResize)
@@ -121,6 +127,8 @@ onMounted(async () => {
     pixi.queueResize()
   })
   resizeObserver.observe(hostEl)
+  const footer = hostEl.parentElement?.querySelector('footer')
+  if (footer) resizeObserver.observe(footer)
   emit('ready')
 })
 

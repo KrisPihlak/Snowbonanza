@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { designSize, fitDesign, gridBounds } from '../rendering/layout'
+import { designSize, fitBoard, fitDesign, gridBounds } from '../rendering/layout'
 
 describe('fitDesign', () => {
   it('fills a viewport with the same aspect ratio', () => {
@@ -24,6 +24,28 @@ describe('fitDesign', () => {
     expect(frame.scale).toBe(1)
     expect(frame.x).toBe(0)
     expect(frame.y).toBe((1000 - designSize.height) / 2)
+  })
+})
+
+describe('fitBoard', () => {
+  it('keeps the desktop letterbox', () => {
+    const reserved = 108
+    const screen = { width: designSize.width * 2, height: designSize.height * 2 }
+    expect(fitBoard(screen.width, screen.height, reserved)).toEqual(
+      fitDesign(screen.width, screen.height - reserved),
+    )
+  })
+
+  it('fills a phone with the grid and keeps it above the console', () => {
+    const reserved = 150
+    const frame = fitBoard(390, 700, reserved)
+    const bounds = gridBounds()
+    const gridTop = frame.y + bounds.y * frame.scale
+    const gridBottom = frame.y + (bounds.y + bounds.height) * frame.scale
+
+    expect(bounds.width * frame.scale).toBeGreaterThan(390 * 0.75)
+    expect(gridTop).toBeGreaterThan(80)
+    expect(gridBottom).toBeLessThanOrEqual(700 - reserved + 1)
   })
 })
 
