@@ -7,10 +7,35 @@ export interface RandomSource {
 
 export type SymbolSource = () => SymbolId
 
+const uint32Range = 0x1_0000_0000
+
+/**
+ * Live play draws from Web Crypto, which is a cryptographic generator.
+ * Rejection sampling drops the leftover tail so a bag size that is not a
+ * power of two does not favor the low remainders.
+ * This is not a gaming-lab certificate. A certificate is a report from a lab.
+ */
 export function createRandom(): RandomSource {
+  const buffer = new Uint32Array(1)
+  return createUnbiasedRandom(() => {
+    crypto.getRandomValues(buffer)
+    return buffer[0] ?? 0
+  })
+}
+
+/** Map uniform 32-bit words onto [0, max) without modulo bias. */
+export function createUnbiasedRandom(nextUint32: () => number): RandomSource {
   return {
     int(max: number) {
-      return Math.floor(Math.random() * max)
+      if (!Number.isInteger(max) || max <= 0 || max > uint32Range) {
+        throw new Error('max must be a positive integer up to 2^32.')
+      }
+      if (max === 1) return 0
+
+      const limit = uint32Range - (uint32Range % max)
+      let value = nextUint32() >>> 0
+      while (value >= limit) value = nextUint32() >>> 0
+      return value % max
     },
   }
 }

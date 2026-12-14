@@ -23,9 +23,15 @@ The feature starts at 5×. Every winning tumble adds 1, and that multiplier carr
 
 You start with 1,000 credits. Bets are 10, 20, 40, 80, and 160. Auto pauses briefly between spins. Turbo starts the next one as soon as the last one finishes. Both stop at the end of a feature until you collect.
 
+## Randomness and the math
+
+Live spins use the Web Crypto generator (`crypto.getRandomValues`). A draw that would fall in the leftover tail of the 32-bit range is thrown away and taken again, so a symbol bag that is not a power of two does not favor the low numbers. Web Crypto is a cryptographic generator. A gaming-lab certificate is a separate report from a test house, and this project does not have one.
+
+The unit tests replay fixed seeds through the pay model. They check that symbols land in proportion to their weights, and that return, hit rate, and bonus rate on long samples stay inside the band the model was tuned for. The math does not import the renderer, so those checks run without a canvas.
+
 ## Project
 
-Vue 3 and TypeScript draw the page. PixiJS draws the board. The game math in `src/game` does not import Pixi, so the outcome of a round can be tested without a renderer. Vitest covers the engine and the shell.
+Vue 3 and TypeScript draw the page. PixiJS draws the board. Vitest covers the engine, the math samples, and the shell.
 
 ```sh
 npm run test:unit
