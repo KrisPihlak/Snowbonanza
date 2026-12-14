@@ -1025,7 +1025,9 @@ onMounted(() => {
                     low: percent(publishedSample.lowestReturn),
                     high: percent(publishedSample.highestReturn),
                     hit: percent(publishedSample.hitFrequency),
+                    payout: publishedSample.averageWinningMultiplier.toFixed(1),
                     bonus: Math.round(1 / publishedSample.bonusFrequency),
+                    volatility: publishedSample.volatility.toFixed(1),
                     max: credits(Math.round(publishedSample.maxWinMultiplier)),
                   })
                 }}

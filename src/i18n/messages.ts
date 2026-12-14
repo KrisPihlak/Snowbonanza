@@ -102,7 +102,7 @@ const en = {
       'You play with the amount you deposit. Bets are {bets}. This is play money: nothing is charged and nothing can be withdrawn.',
     sample: 'Measured return',
     sampleBody:
-      '{rounds} simulated rounds — {seeds} seeds of {perSeed}, at a bet of {bet} — returned {rtp} of the stake on average. Those seeds landed between {low} and {high}. About {hit} of paid spins won anything, and free spins came about once every {bonus} paid spins. The largest win in the sample was {max}× the bet. A short session can sit well above or below the average. This is an automated check of this model, not a report from a gaming lab.',
+      '{rounds} simulated rounds — {seeds} seeds of {perSeed}, at a bet of {bet} — returned {rtp} of the stake on average. Those seeds landed between {low} and {high}. About {hit} of paid spins won anything, and a winning spin paid {payout}× the bet on average. Free spins came about once every {bonus} paid spins and hold most of that return. Volatility is {volatility}, the standard deviation of one paid spin in multiples of the bet, so the first spins can land far from {rtp}. The largest win in the sample was {max}× the bet. This is an automated check of this model, not a report from a gaming lab.',
     odds: 'Symbol odds',
     oddsBody:
       'Each new symbol is drawn from a bag of {total} weights. Each low symbol is {low} of that bag, each animal is {high}, the reindeer is {premium}, and the aurora is {scatter}. The draw does not depend on the balance or on earlier results.',
@@ -218,7 +218,7 @@ const et: typeof en = {
       'Mängid summaga, mille ise sisse maksad. Panused on {bets}. See on mänguraha: midagi ei võeta ja raha ei saa välja võtta.',
     sample: 'Mõõdetud tootlus',
     sampleBody:
-      '{rounds} simuleeritud vooru — {seeds} seemet, igaüks {perSeed} vooru, panusega {bet} — tagastas keskmiselt {rtp} panusest. Need seemned jäid vahemikku {low} kuni {high}. Umbes {hit} tasulistest keerutustest võitis midagi ja tasuta keerutused tulid umbes iga {bonus} tasulise keerutuse järel. Suurim võit selles valimis oli {max}× panus. Lühike mäng võib jääda keskmisest selgelt kõrgemale või madalamale. See on selle mudeli automaatne kontroll, mitte mängulabori aruanne.',
+      '{rounds} simuleeritud vooru — {seeds} seemet, igaüks {perSeed} vooru, panusega {bet} — tagastas keskmiselt {rtp} panusest. Need seemned jäid vahemikku {low} kuni {high}. Umbes {hit} tasulistest keerutustest võitis midagi ja võitev keerutus maksis keskmiselt {payout}× panuse. Tasuta keerutused tulid umbes iga {bonus} tasulise keerutuse järel ja neis on suurem osa sellest tagastusest. Volatiilsus on {volatility}: ühe tasulise keerutuse standardhälve panuse kordades, nii et esimesed keerutused võivad jääda {rtp}-st kaugele. Suurim võit selles valimis oli {max}× panus. See on selle mudeli automaatne kontroll, mitte mängulabori aruanne.',
     odds: 'Sümbolite tõenäosus',
     oddsBody:
       'Iga uus sümbol tõmmatakse kotist, mille kaalude summa on {total}. Iga madal sümbol on sellest kotist {low}, iga loom {high}, põhjapõder {premium} ja virmalised {scatter}. Tõmme ei sõltu saldost ega varasematest tulemustest.',
@@ -334,7 +334,7 @@ const fi: typeof en = {
       'Pelaat summalla, jonka talletat itse. Panokset ovat {bets}. Tämä on leikkirahaa: mitään ei veloiteta eikä rahaa voi nostaa.',
     sample: 'Mitattu palautus',
     sampleBody:
-      '{rounds} simuloitua kierrosta — {seeds} siementä, kukin {perSeed} kierrosta, panoksella {bet} — palautti keskimäärin {rtp} panoksesta. Siemenet osuivat välille {low}–{high}. Noin {hit} maksullisista kierroksista voitti jotain, ja ilmaiskierrokset tulivat noin joka {bonus}. maksullisella kierroksella. Suurin voitto otoksessa oli {max}× panos. Lyhyt peli voi jäädä selvästi keskiarvon ylä- tai alapuolelle. Tämä on tämän mallin automaattinen tarkistus, ei pelilaboratorion raportti.',
+      '{rounds} simuloitua kierrosta — {seeds} siementä, kukin {perSeed} kierrosta, panoksella {bet} — palautti keskimäärin {rtp} panoksesta. Siemenet osuivat välille {low}–{high}. Noin {hit} maksullisista kierroksista voitti jotain, ja voittava kierros maksoi keskimäärin {payout}× panoksen. Ilmaiskierrokset tulivat noin joka {bonus}. maksullisella kierroksella ja niissä on suurin osa tästä palautuksesta. Volatiliteetti on {volatility}: yhden maksullisen kierroksen keskihajonta panoksen kerrannaisina, joten ensimmäiset kierrokset voivat jäädä kauas luvusta {rtp}. Suurin voitto otoksessa oli {max}× panos. Tämä on tämän mallin automaattinen tarkistus, ei pelilaboratorion raportti.',
     odds: 'Symbolien todennäköisyys',
     oddsBody:
       'Jokainen uusi symboli nostetaan pussista, jonka painojen summa on {total}. Jokainen matala symboli on siitä {low}, jokainen eläin {high}, poro {premium} ja revontuli {scatter}. Nosto ei riipu saldosta eikä aiemmista tuloksista.',

@@ -2,7 +2,7 @@ import { Assets, Container, Graphics, Sprite, Text, type Texture, type Ticker } 
 import type { Cluster } from '../game/clusters'
 import { cellKey, gridSize, type Cell, type Grid } from '../game/grid'
 import type { Cascade, SpinResult } from '../game/spin'
-import type { SymbolId } from '../game/symbols'
+import { scatterId, type SymbolId } from '../game/symbols'
 import { artReady } from './loadArt'
 import { designSize, gridBounds, symbolGap, symbolSize } from './layout'
 import { symbolStyle } from './symbolStyle'
@@ -124,6 +124,28 @@ function cellCenter(column: number, row: number) {
   }
 }
 
+function createScatterMark(): Container {
+  const mark = new Container()
+  const plate = new Graphics()
+    .roundRect(4, symbolSize - 22, symbolSize - 8, 18, 9)
+    .fill({ color: 0x1c0b46, alpha: 0.94 })
+  const label = new Text({
+    text: 'SCATTER',
+    resolution: 2,
+    style: {
+      fill: 0xffe7a8,
+      fontFamily: 'Outfit, Arial, sans-serif',
+      fontSize: 13,
+      fontWeight: '800',
+      letterSpacing: 0.4,
+    },
+    anchor: 0.5,
+  })
+  label.position.set(symbolSize / 2, symbolSize - 12.5)
+  mark.addChild(plate, label)
+  return mark
+}
+
 function createSymbolView(symbol: SymbolId): Container {
   const style = symbolStyle[symbol]
   const view = new Container()
@@ -134,6 +156,7 @@ function createSymbolView(symbol: SymbolId): Container {
     sprite.width = symbolSize
     sprite.height = symbolSize
     view.addChild(sprite)
+    if (symbol === scatterId) view.addChild(createScatterMark())
   } else {
     const body = new Graphics().roundRect(10, 10, symbolSize - 20, symbolSize - 20, 24).fill(style.color)
     const label = new Text({
@@ -262,7 +285,6 @@ export class BoardView {
 
         const triggering = index === 3
         const extra = index > 3
-        if (view !== undefined) markScatter(view)
         await this.tween(ticker, triggering ? 520 : extra ? 200 : 360, (progress) => {
           const punch = triggering ? 0.5 : 0.3
           view?.scale.set(1 + punch * Math.sin(progress * Math.PI))
@@ -414,17 +436,6 @@ export class BoardView {
       ticker.add(tick)
     })
   }
-}
-
-const markedScatters = new WeakSet<Container>()
-
-function markScatter(view: Container) {
-  if (markedScatters.has(view)) return
-  markedScatters.add(view)
-  const glow = new Graphics()
-    .roundRect(-8, -8, symbolSize + 16, symbolSize + 16, (symbolSize + 16) / 2)
-    .fill({ color: 0xd7b0ff, alpha: 0.28 })
-  view.addChildAt(glow, 0)
 }
 
 function clustersToKeys(clusters: Cluster[]): Set<string> {

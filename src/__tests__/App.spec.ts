@@ -247,6 +247,7 @@ describe('App', () => {
     expect(guide.text()).toContain('play money')
     expect(guide.text()).toContain('98.2%')
     expect(guide.text()).toContain('once every 103')
+    expect(guide.text()).toContain('Volatility is 9.7')
     expect(guide.text()).toContain('19.5%')
     expect(guide.text()).toContain('1.8%')
 

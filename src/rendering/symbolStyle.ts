@@ -10,5 +10,5 @@ export const symbolStyle = {
   H3: { label: 'Owl', color: 0xd9e2ea, src: '/symbols/owl.png?v=3' },
   H4: { label: 'Bear', color: 0xf7f3ea, src: '/symbols/bear.png?v=3' },
   P1: { label: 'Reindeer', color: 0xf0c14a, src: '/symbols/reindeer.png?v=2' },
-  S: { label: 'Aurora', color: 0x7d6bff, src: '/symbols/aurora.png?v=3' },
+  S: { label: 'Aurora', color: 0x7d6bff, src: '/symbols/aurora.png?v=5' },
 } satisfies Record<SymbolId, { label: string; color: number; src: string }>
