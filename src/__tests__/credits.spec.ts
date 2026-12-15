@@ -17,8 +17,8 @@ async function fixture() {
   sqlite.prepare('UPDATE accounts SET balance = ? WHERE token = ?').run(-session.credits, session.token)
   const send = vi.fn(async (_message: { text: string }) => undefined)
   const env: CreditEmailEnv = { EMAIL: { send }, EMAIL_FROM: 'bank@snowbonanza.test', APP_ORIGIN: origin }
-  const request = () => handleCreditRequest(new Request(`${origin}/api/credits`, {
-    method: 'POST', body: JSON.stringify({ token: session.token }),
+  const request = (message?: unknown) => handleCreditRequest(new Request(`${origin}/api/credits`, {
+    method: 'POST', body: JSON.stringify({ token: session.token, message }),
   }), db, env)
   const link = () => send.mock.calls[0]![0].text.match(/https:\/\/\S+/)![0]
   const balance = async () => {
@@ -48,6 +48,7 @@ describe('play money requests', () => {
     responses.forEach(response => expect(response.status).toBe(200))
     expect(f.send).toHaveBeenCalledTimes(1)
     expect(f.send).toHaveBeenCalledWith(expect.objectContaining({ to: creditApprover }))
+    expect(f.send.mock.calls[0]![0].text).not.toContain('Sõnum mängijalt:')
     const stored = f.sqlite.prepare('SELECT * FROM credit_requests').get()!
     expect(stored.approval_hash).not.toBe(new URL(f.link()).searchParams.get('key'))
     const page = await handleCreditApproval(new Request(f.link()), f.db)
@@ -56,6 +57,24 @@ describe('play money requests', () => {
     expect(page.headers.get('referrer-policy')).toBe('same-origin')
     expect((await f.balance()).balance).toBe(0)
     expect((await f.balance()).creditRequestPending).toBe(true)
+  })
+
+  it('includes the optional player message as plain text in the email', async () => {
+    const f = await fixture()
+    const message = 'Õnn sai otsa!\n<b>Palun veel üks võimalus & aitäh.</b>'
+    expect((await f.request(`  ${message}  `)).status).toBe(200)
+    expect(f.send.mock.calls[0]![0].text).toContain(`Sõnum mängijalt:\n${message}\n\nVali summa`)
+  })
+
+  it('accepts 200 characters and rejects oversized or non-text messages before creating a request', async () => {
+    const f = await fixture()
+    for (const message of ['a'.repeat(201), null, 123, {}, ['message']]) {
+      expect((await f.request(message)).status).toBe(400)
+    }
+    expect(f.send).not.toHaveBeenCalled()
+    expect(f.sqlite.prepare('SELECT * FROM credit_requests').all()).toHaveLength(0)
+    expect((await f.request('õ'.repeat(200))).status).toBe(200)
+    expect(f.send.mock.calls[0]![0].text).toContain('õ'.repeat(200))
   })
 
   it('grants the owner-selected amount once even with concurrent submissions and later game saves', async () => {

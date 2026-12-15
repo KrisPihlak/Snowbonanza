@@ -1,4 +1,4 @@
-import { hashCode } from '../src/game/account'
+import { creditMessageLimit, hashCode } from '../src/game/account'
 import { betLevels, eurosToCents, formatEuros } from '../src/game/session'
 import { ensureAccounts, expireRequests, newToken, requestLifetimeMs } from './database'
 import type { WinsDatabase } from './wins'
@@ -59,14 +59,21 @@ export async function handleCreditRequest(request: Request, db: WinsDatabase | u
     return Response.json({ error: 'email unavailable' }, { status: 503 })
   }
   let token: unknown
+  let message: unknown
   try {
-    token = ((await request.json()) as { token?: unknown })?.token
+    const body = await request.json() as { token?: unknown; message?: unknown }
+    token = body?.token
+    message = body?.message === undefined ? '' : body.message
   } catch {
     return Response.json({ error: 'invalid request' }, { status: 400 })
   }
   if (typeof token !== 'string' || token.length < 16) {
     return Response.json({ error: 'rejected' }, { status: 401 })
   }
+  if (typeof message !== 'string' || message.length > creditMessageLimit) {
+    return Response.json({ error: 'invalid message' }, { status: 400 })
+  }
+  const note = message.trim()
   await ensureAccounts(db)
   const { results } = await db.prepare(`SELECT a.name, a.balance + c.issued AS balance
     FROM accounts a JOIN account_credits c ON c.token = a.token WHERE a.token = ?`)
@@ -92,6 +99,7 @@ export async function handleCreditRequest(request: Request, db: WinsDatabase | u
       from: env.EMAIL_FROM, to: creditApprover,
       subject: 'Snowbonanza: mängija küsib mänguraha juurde',
       text: `${account.name} küsib mänguraha juurde. Saldo: ${formatEuros(account.balance)}.\n\n` +
+        (note ? `Sõnum mängijalt:\n${note}\n\n` : '') +
         `Vali summa ja kinnita siin:\n${link.href}\n\nLink kehtib 7 päeva. Tegemist on ainult mängurahaga.`,
     })
   } catch {

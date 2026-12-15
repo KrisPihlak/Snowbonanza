@@ -21,6 +21,7 @@ import {
   type TopWin,
 } from './game/player'
 import {
+  creditMessageLimit,
   enterAccount,
   probeAccount,
   pushAccountBalance,
@@ -59,6 +60,7 @@ const accountSynced = ref(false)
 const accountCredits = ref(0)
 const creditRequestPending = ref(false)
 const creditRequestBusy = ref(false)
+const creditMessage = ref('')
 let knownCredits = 0
 let balanceVersion = 0
 let balanceSync: Promise<void> = Promise.resolve()
@@ -646,13 +648,15 @@ async function refreshAccount() {
 }
 
 async function requestMoreCredits() {
-  if (creditRequestBusy.value || creditRequestPending.value || !belowMinimumBet.value) return
+  if (creditRequestBusy.value || creditRequestPending.value || !belowMinimumBet.value || creditMessage.value.length > creditMessageLimit) return
   creditRequestBusy.value = true
   bankError.value = ''
   try {
     await balanceSync
-    if (await requestCredits(accountToken.value)) creditRequestPending.value = true
-    else bankError.value = t('bank.requestFailed')
+    if (await requestCredits(accountToken.value, creditMessage.value)) {
+      creditRequestPending.value = true
+      creditMessage.value = ''
+    } else bankError.value = t('bank.requestFailed')
   } finally {
     creditRequestBusy.value = false
   }
@@ -1306,18 +1310,31 @@ onMounted(() => {
         </form>
       </div>
       <div v-else-if="accountReady && depositOpen" class="notice bank" data-testid="bank">
-        <div v-if="accountGate === 'server'" class="notice-card" data-testid="credit-request">
+        <div v-if="accountGate === 'server'" class="notice-card credit-request-card" data-testid="credit-request">
           <p class="notice-kicker">Snowbonanza</p>
           <h2>{{ t('bank.playMoney') }}</h2>
           <p class="notice-detail">{{ t('bank.dailyHint') }}</p>
           <p class="notice-detail">{{ t(creditRequestPending ? 'bank.requestPending' : 'bank.requestHint') }}</p>
+          <label v-if="!creditRequestPending" class="bank-field" for="credit-message">
+            {{ t('bank.requestMessage') }}
+            <textarea
+              id="credit-message"
+              v-model="creditMessage"
+              data-testid="credit-message"
+              :maxlength="creditMessageLimit"
+              :disabled="creditRequestBusy"
+              rows="3"
+              aria-describedby="credit-message-count"
+            ></textarea>
+            <span id="credit-message-count" class="message-count">{{ creditMessage.length }}/{{ creditMessageLimit }}</span>
+          </label>
           <p v-if="bankError" class="bank-error">{{ bankError }}</p>
           <button
             v-if="!creditRequestPending"
             type="button"
             class="spin"
             data-testid="request-credits"
-            :disabled="creditRequestBusy || !belowMinimumBet"
+            :disabled="creditRequestBusy || !belowMinimumBet || creditMessage.length > creditMessageLimit"
             @click="requestMoreCredits"
           >
             {{ t(creditRequestBusy ? 'bank.requestSending' : 'bank.requestButton') }}
@@ -2014,7 +2031,8 @@ button:disabled {
 }
 
 .bank-field input,
-.bank-field select {
+.bank-field select,
+.bank-field textarea {
   height: 44px;
   width: 100%;
   box-sizing: border-box;
@@ -2027,6 +2045,28 @@ button:disabled {
   font-size: 22px;
   letter-spacing: 0.04em;
   text-transform: none;
+}
+
+.bank-field textarea {
+  height: auto;
+  min-height: 84px;
+  padding: 10px 14px;
+  resize: vertical;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.4;
+  letter-spacing: normal;
+}
+
+.message-count {
+  text-align: right;
+  letter-spacing: normal;
+}
+
+.credit-request-card {
+  box-sizing: border-box;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
 }
 
 .bank-error {

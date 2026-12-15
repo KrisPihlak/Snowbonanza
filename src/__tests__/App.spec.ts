@@ -607,18 +607,26 @@ describe('App', () => {
       expect(wrapper.find('[data-testid="credit-request"]').exists()).toBe(true)
       expect(wrapper.find('[data-testid="deposit-amount"]').exists()).toBe(false)
       expect(wrapper.get('[data-testid="credit-request"]').text()).toContain('€50')
+      const message = 'Palun veel üks võimalus!\nTäna õnn ei soosinud.'
+      const messageField = wrapper.get<HTMLTextAreaElement>('[data-testid="credit-message"]')
+      expect(messageField.attributes('maxlength')).toBe('200')
+      await messageField.setValue(message)
+      expect(wrapper.get('#credit-message-count').text()).toBe(`${message.length}/200`)
       await wrapper.get('[data-testid="request-credits"]').trigger('click')
       await flushPromises()
       expect(wrapper.get('[data-testid="credit-request"]').text()).toContain('could not be sent')
+      expect(messageField.element.value).toBe(message)
 
       vi.useFakeTimers()
       env.EMAIL = { async send(message) { messages.push(message.text) } }
       await wrapper.get('[data-testid="request-credits"]').trigger('click')
       // Hashing the approval token uses asynchronous Web Crypto.
       await vi.waitFor(() => expect(messages).toHaveLength(1))
+      expect(messages[0]).toContain(`Sõnum mängijalt:\n${message}`)
       await flushPromises()
       expect(wrapper.get('[data-testid="credit-request"]').text()).toContain('sent to Kris')
       expect(wrapper.find('[data-testid="request-credits"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="credit-message"]').exists()).toBe(false)
       const link = messages[0]!.match(/https:\/\/\S+/)![0]
       await handleCreditApproval(new Request(link, {
         method: 'POST', headers: { origin }, body: new URLSearchParams({ amount: '76,54' }),

@@ -2,6 +2,7 @@ import { maxBalance } from './session'
 
 export const codeMinLength = 4
 export const codeMaxLength = 32
+export const creditMessageLimit = 200
 
 export interface AccountSession {
   name: string
@@ -57,11 +58,11 @@ export async function pushAccountBalance(token: string, balance: number, credits
   return postAccount({ action: 'balance', token, balance, credits })
 }
 
-export async function requestCredits(token: string): Promise<boolean> {
+export async function requestCredits(token: string, message = ''): Promise<boolean> {
   try {
     const response = await fetch('/api/credits', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ token }),
+      body: JSON.stringify({ token, message }),
     })
     return response.ok
   } catch {
