@@ -292,6 +292,10 @@ function money(cents: number) {
   return formatEuros(cents)
 }
 
+function winMultiplier(entry: TopWin) {
+  return `${(entry.win / entry.bet).toLocaleString(locale.value, { maximumFractionDigits: 2 })}×`
+}
+
 function percent(rate: number) {
   return `${(rate * 100).toFixed(1)}%`
 }
@@ -1208,6 +1212,7 @@ onMounted(() => {
             tabindex="0"
           >
             <template v-if="winsTab === 'wins'">
+              <p class="guide-note">{{ t('bank.winsHint') }}</p>
               <label class="bank-field board-filter">
                 {{ t('bank.filter') }}
                 <select data-testid="leaderboard-bet" v-model="boardBet" @change="loadBoard">
@@ -1218,23 +1223,25 @@ onMounted(() => {
                 </select>
               </label>
               <p v-if="boardRows.length === 0" class="guide-note">{{ t('bank.empty') }}</p>
-              <table v-else class="wins-table" data-testid="top-wins-table">
+              <table v-else class="wins-table top-wins-table" data-testid="top-wins-table">
                 <thead>
                   <tr>
-                    <th>{{ t('bank.player') }}</th>
-                    <th>{{ t('bank.win') }}</th>
-                    <th>{{ t('bank.bet') }}</th>
+                    <th scope="col">{{ t('bank.player') }}</th>
+                    <th scope="col">{{ t('bank.win') }}</th>
+                    <th scope="col">{{ t('bank.bet') }}</th>
+                    <th scope="col" aria-sort="descending">{{ t('bank.multiplier') }}</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr
-                    v-for="(entry, index) in boardRows"
-                    :key="`${entry.name}-${entry.win}-${entry.bet}-${index}`"
+                    v-for="entry in boardRows"
+                    :key="entry.bet"
                     :class="{ 'win-max': entry.bet > 0 && entry.win >= entry.bet * maxWinMultiplier }"
                   >
                     <td>{{ entry.name }}</td>
                     <td>{{ money(entry.win) }}</td>
                     <td>{{ money(entry.bet) }}</td>
+                    <td>{{ winMultiplier(entry) }}</td>
                   </tr>
                 </tbody>
               </table>
@@ -2113,6 +2120,14 @@ button:disabled {
 
 .wins-dialog .wins-table {
   table-layout: fixed;
+}
+
+.wins-dialog .top-wins-table {
+  min-width: 480px;
+}
+
+.top-wins-table td:not(:first-child) {
+  white-space: nowrap;
 }
 
 .wins-dialog .wins-table th {

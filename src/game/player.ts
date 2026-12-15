@@ -4,8 +4,6 @@ export interface TopWin {
   bet: number
 }
 
-export const topWinLimit = 10
-
 const nameKey = 'snowbonanza-name'
 const balanceKey = 'snowbonanza-balance'
 const winsKey = 'snowbonanza-wins'
@@ -26,7 +24,7 @@ export function rememberWin(entries: readonly TopWin[], entry: TopWin): TopWin[]
   if (name === '' || !Number.isInteger(entry.win) || entry.win <= 0) return [...entries]
   if (!Number.isInteger(entry.bet) || entry.bet <= 0) return [...entries]
 
-  return bestByPlayerAndBet([...entries, { name, win: entry.win, bet: entry.bet }]).slice(0, topWinLimit)
+  return bestByPlayerAndBet([...entries, { name, win: entry.win, bet: entry.bet }])
 }
 
 export function readPlayerName(): string {
@@ -85,9 +83,13 @@ export function readTopWins(): TopWin[] {
 }
 
 export function filterTopWins(entries: readonly TopWin[], bet: number | null): TopWin[] {
-  const best = bestByPlayerAndBet(entries)
-  const matching = bet === null ? best : best.filter((entry) => entry.bet === bet)
-  return matching.slice(0, topWinLimit)
+  const best = new Map<number, TopWin>()
+  for (const entry of entries) {
+    if (bet !== null && entry.bet !== bet) continue
+    const current = best.get(entry.bet)
+    if (!current || entry.win > current.win) best.set(entry.bet, { ...entry })
+  }
+  return [...best.values()].sort((a, b) => b.win / b.bet - a.win / a.bet || b.win - a.win)
 }
 
 export function bestPlayerWins(entries: readonly TopWin[]): TopWin[] {

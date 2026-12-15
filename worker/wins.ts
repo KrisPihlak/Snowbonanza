@@ -1,4 +1,3 @@
-import { topWinLimit } from '../src/game/player'
 import { betLevels } from '../src/game/session'
 import { normalizeWin } from '../src/game/sharedWins'
 
@@ -42,11 +41,13 @@ function listedBet(url: URL): number | null | undefined {
   return bet
 }
 
-async function topTen(db: WinsDatabase, bet: number | null) {
-  const query =
-    bet === null
-      ? `SELECT name, MAX(win) AS win, bet FROM wins GROUP BY name, bet ORDER BY win DESC, bet DESC LIMIT ${topWinLimit}`
-      : `SELECT name, MAX(win) AS win, bet FROM wins WHERE bet = ? GROUP BY name ORDER BY win DESC LIMIT ${topWinLimit}`
+async function bestBetWins(db: WinsDatabase, bet: number | null) {
+  const query = `SELECT name, win, bet FROM (
+    SELECT name, win, bet,
+      ROW_NUMBER() OVER (PARTITION BY bet ORDER BY win DESC, id ASC) AS position
+    FROM wins ${bet === null ? '' : 'WHERE bet = ?'}
+  ) WHERE position = 1
+  ORDER BY (1.0 * win / bet) DESC, win DESC`
   const statement = db.prepare(query)
   const { results } = await (bet === null ? statement : statement.bind(bet)).all<{
     name: string
@@ -106,7 +107,7 @@ export async function handleWins(request: Request, db: WinsDatabase | undefined)
     if (url.searchParams.get('view') === 'players') return Response.json(await playerLeaderboard(db))
     const bet = listedBet(url)
     if (bet === undefined) return Response.json({ error: 'invalid bet' }, { status: 400 })
-    return Response.json(await topTen(db, bet))
+    return Response.json(await bestBetWins(db, bet))
   }
 
   if (request.method === 'POST') {
@@ -119,7 +120,7 @@ export async function handleWins(request: Request, db: WinsDatabase | undefined)
     const entry = normalizeWin(body)
     if (!entry) return Response.json({ error: 'invalid win' }, { status: 400 })
     await keepBest(db, entry)
-    return Response.json(await topTen(db, null))
+    return Response.json(await bestBetWins(db, null))
   }
 
   return new Response(null, { status: 405 })

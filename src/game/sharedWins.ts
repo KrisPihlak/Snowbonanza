@@ -1,4 +1,4 @@
-import { topWinLimit, type TopWin } from './player'
+import { filterTopWins, type TopWin } from './player'
 
 export function normalizeWin(body: unknown): TopWin | null {
   if (!body || typeof body !== 'object') return null
@@ -23,10 +23,11 @@ function parseWins(body: unknown): TopWin[] | null {
 }
 
 export function parseTopWins(body: unknown): TopWin[] | null {
-  return parseWins(body)?.slice(0, topWinLimit) ?? null
+  const entries = parseWins(body)
+  return entries ? filterTopWins(entries, null) : null
 }
 
-/** One best win per player, including players outside the top ten. */
+/** One best win per player, independently of the per-bet board. */
 export async function fetchPlayerWins(): Promise<TopWin[] | null> {
   try {
     const response = await fetch('/api/wins?view=players')
@@ -51,7 +52,7 @@ export async function fetchTopWins(bet: number | null = null): Promise<TopWin[] 
   }
 }
 
-/** Sends one win and returns the updated top ten. Null means the send did not land. */
+/** Sends one win and returns the best win for each bet. Null means the send did not land. */
 export async function submitTopWin(entry: TopWin): Promise<TopWin[] | null> {
   const win = normalizeWin(entry)
   if (!win) return null

@@ -25,6 +25,8 @@ With an account, your first visit each day adds €50 in play money. Bets range 
 
 ## Accounts and play money
 
+The **Top wins** board shows one winning record per bet size, ordered by payout multiplier (`win / bet`) rather than the euro amount. It includes the player, payout, bet, and multiplier. Equal multipliers are ordered by the larger payout; tied wins at the same bet retain the earlier stored record. The separate **Leaderboard** still shows each player's biggest monetary win across all bets. Existing stored wins are reused without a database migration.
+
 With the Cloudflare database connected, accounts receive €50 on their first login or resumed visit of each Estonian calendar day (`Europe/Tallinn`). Existing balances and winnings remain. Missed days earn nothing; refreshing or signing in on another device does not earn another grant that day. New accounts start with that day's €50, regardless of any balance saved in the browser. The static Vite demo retains its local manual deposits for development.
 
 When less than the minimum €0.20 bet remains, **Ask for more** sends a request to `krispihlak56@gmail.com`. Players can include an optional message of up to 200 characters, which is included as plain text in the email. One request can be pending per account. The email opens a page where the owner enters an amount in euros and confirms it. Previewing the link does not grant anything, and confirming twice does not grant twice. Links expire after seven days. The waiting game checks for approval every ten seconds while visible; returning to the tab also refreshes the balance.

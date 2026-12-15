@@ -1,65 +1,77 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { DatabaseSync } from 'node:sqlite'
 import { handleWins, type WinsDatabase } from '../../worker/wins'
+import { sqliteDb } from './helpers/database'
+import { betLevels } from '../game/session'
 
-function memoryDb(): WinsDatabase & { rows: { name: string; win: number; bet: number }[] } {
-  const rows: { name: string; win: number; bet: number }[] = []
+const databases: DatabaseSync[] = []
+
+function memoryDb() {
+  const { db, sqlite } = sqliteDb()
+  sqlite.exec('CREATE TABLE wins (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, win INTEGER, bet INTEGER)')
+  databases.push(sqlite)
   return {
-    rows,
-    prepare(query: string) {
-      const statement = {
-        bind(...values: unknown[]) {
-          return {
-            ...statement,
-            async run() {
-              if (query.startsWith('INSERT')) {
-                rows.push({
-                  name: String(values[0]),
-                  win: Number(values[1]),
-                  bet: Number(values[2]),
-                })
-              }
-              if (query.startsWith('UPDATE')) {
-                for (const row of rows) {
-                  if (row.name === String(values[1]) && row.bet === Number(values[2])) row.win = Number(values[0])
-                }
-              }
-            },
-            async all<T>() {
-              if (query.startsWith('SELECT MAX(win)')) {
-                const found = rows.filter(
-                  (row) => row.name === String(values[0]) && row.bet === Number(values[1]),
-                )
-                const best = found.reduce((max, row) => Math.max(max, row.win), 0)
-                return { results: [{ win: found.length === 0 ? null : best }] as T[] }
-              }
-              const matching = query.includes('WHERE bet = ?')
-                ? rows.filter((row) => row.bet === Number(values[0]))
-                : rows
-              const grouped = new Map<string, { name: string; win: number; bet: number }>()
-              for (const row of matching) {
-                const key = query.includes('GROUP BY name, bet') ? `${row.name}\0${row.bet}` : row.name
-                const current = grouped.get(key)
-                if (!current || row.win > current.win) grouped.set(key, { ...row })
-              }
-              const results = [...grouped.values()].sort((a, b) => b.win - a.win || b.bet - a.bet).slice(0, 10)
-              return { results: results as T[] }
-            },
-          }
-        },
-        async all<T>() {
-          return statement.bind().all<T>()
-        },
-        async run() {
-          return undefined
-        },
-      }
-      return statement
+    ...db,
+    sqlite,
+    get rows() {
+      return sqlite.prepare('SELECT name, win, bet FROM wins').all()
     },
   }
 }
 
 describe('shared wins', () => {
+  afterEach(() => databases.splice(0).forEach(db => db.close()))
+
+  it('selects one winner per bet from existing records and ranks by multiplier, not euros', async () => {
+    const db = memoryDb()
+    const insert = db.sqlite.prepare('INSERT INTO wins (name, win, bet) VALUES (?, ?, ?)')
+    insert.run('Small bet', 100_000, 20)
+    insert.run('Small bet', 90_000, 20)
+    insert.run('Later tie', 100_000, 20)
+    insert.run('Big bet', 200_000, 500)
+    insert.run('Same multiplier', 20_000, 50)
+
+    const response = await handleWins(new Request('https://snowbonanza.test/api/wins'), db)
+    expect(await response.json()).toEqual([
+      { name: 'Small bet', win: 100_000, bet: 20 },
+      { name: 'Big bet', win: 200_000, bet: 500 },
+      { name: 'Same multiplier', win: 20_000, bet: 50 },
+    ])
+    const filtered = await handleWins(new Request('https://snowbonanza.test/api/wins?bet=20'), db)
+    expect(await filtered.json()).toEqual([{ name: 'Small bet', win: 100_000, bet: 20 }])
+
+    // Every player's result is retained for the separate monetary leaderboard.
+    const players = await handleWins(new Request('https://snowbonanza.test/api/wins?view=players'), db)
+    expect(await players.json()).toEqual([
+      { name: 'Big bet', win: 200_000, bet: 500 },
+      { name: 'Later tie', win: 100_000, bet: 20 },
+      { name: 'Small bet', win: 100_000, bet: 20 },
+      { name: 'Same multiplier', win: 20_000, bet: 50 },
+    ])
+  })
+
+  it('compares fractional multipliers without integer division', async () => {
+    const db = memoryDb()
+    db.sqlite.prepare('INSERT INTO wins (name, win, bet) VALUES (?, ?, ?)').run('Higher ratio', 31, 20)
+    db.sqlite.prepare('INSERT INTO wins (name, win, bet) VALUES (?, ?, ?)').run('Higher payout', 77, 50)
+    const response = await handleWins(new Request('https://snowbonanza.test/api/wins'), db)
+    expect(await response.json()).toEqual([
+      { name: 'Higher ratio', win: 31, bet: 20 },
+      { name: 'Higher payout', win: 77, bet: 50 },
+    ])
+  })
+
+  it('keeps every bet represented when thirty players have records at each bet', async () => {
+    const db = memoryDb()
+    const insert = db.sqlite.prepare('INSERT INTO wins (name, win, bet) VALUES (?, ?, ?)')
+    betLevels.forEach((bet, betIndex) => {
+      for (let player = 0; player < 30; player++) insert.run(`Player ${player}`, bet * (player + 1 + betIndex), bet)
+    })
+    const response = await handleWins(new Request('https://snowbonanza.test/api/wins'), db)
+    const rows = await response.json() as { name: string; win: number; bet: number }[]
+    expect(rows).toEqual(betLevels.map((bet, index) => ({ name: 'Player 29', win: bet * (30 + index), bet })).toReversed())
+  })
+
   it('lists every player once with the bet from their biggest win', async () => {
     const sqlite = new DatabaseSync(':memory:')
     try {
@@ -99,7 +111,7 @@ describe('shared wins', () => {
     }
   })
 
-  it('stores a win and returns the top ten with the bet', async () => {
+  it('stores personal bests and returns the best win per bet after a submission', async () => {
     const db = memoryDb()
     const posted = await handleWins(
       new Request('https://snowbonanza.test/api/wins', {
@@ -147,6 +159,15 @@ describe('shared wins', () => {
     )
     const best = await handleWins(new Request('https://snowbonanza.test/api/wins?bet=20'), db)
     expect(await best.json()).toEqual([{ name: 'Kris', win: 900, bet: 20 }])
+
+    const rival = await handleWins(new Request('https://snowbonanza.test/api/wins', {
+      method: 'POST', body: JSON.stringify({ name: 'Bo', win: 1_000, bet: 20 }),
+    }), db)
+    expect(await rival.json()).toEqual([
+      { name: 'Bo', win: 1_000, bet: 20 },
+      { name: 'Ada', win: 90, bet: 10 },
+    ])
+    expect(db.rows).toContainEqual({ name: 'Kris', win: 900, bet: 20 })
   })
 
   it('rejects a blank name and stays quiet when the database is missing', async () => {

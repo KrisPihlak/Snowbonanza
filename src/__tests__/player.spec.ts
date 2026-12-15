@@ -37,4 +37,30 @@ describe('rememberWin', () => {
     expect(filterTopWins(entries, 20)).toEqual([win('Ada', 90, 20)])
     expect(filterTopWins(entries, null)).toEqual(entries)
   })
+
+  it('keeps one winner per bet and ranks by the full multiplier', () => {
+    const entries = [
+      win('Big bet', 200_000, 500),
+      win('Small bet', 100_000, 20),
+      win('Lower win', 90_000, 20),
+      win('Later tie', 100_000, 20),
+      win('Same multiplier', 20_000, 50),
+    ]
+    expect(filterTopWins(entries, null)).toEqual([
+      win('Small bet', 100_000, 20),
+      win('Big bet', 200_000, 500),
+      win('Same multiplier', 20_000, 50),
+    ])
+    expect(filterTopWins(entries, 20)).toEqual([win('Small bet', 100_000, 20)])
+    expect(filterTopWins([win('Higher payout', 77, 50), win('Higher ratio', 31, 20)], null)).toEqual([
+      win('Higher ratio', 31, 20), win('Higher payout', 77, 50),
+    ])
+  })
+
+  it('retains local player records so crowded bets do not hide other bets or players', () => {
+    const entries = Array.from({ length: 30 }, (_, index) => win(`Player ${index}`, 1_000 + index, 500))
+    const next = rememberWin(entries, win('Small bet', 20, 20))
+    expect(filterTopWins(next, null)).toEqual([win('Player 29', 1_029, 500), win('Small bet', 20, 20)])
+    expect(bestPlayerWins(next)).toHaveLength(31)
+  })
 })

@@ -340,6 +340,54 @@ describe('App', () => {
     expect(board.get('[data-testid="player-leaderboard"]').text()).toContain(won)
   })
 
+  it.each(['shared', 'local'])('shows one win per bet with a payout multiplier on the %s board', async (mode) => {
+    const entries = [
+      { name: 'Big stake', win: 200_000, bet: 500 },
+      { name: 'Small stake', win: 100_000, bet: 20 },
+      { name: 'Other player', win: 90_000, bet: 20 },
+      { name: 'Fraction', win: 77, bet: 50 },
+    ]
+    if (mode === 'local') localStorage.setItem('snowbonanza-wins', JSON.stringify(entries))
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const path = String(input)
+      if (mode === 'shared') {
+        if (path === '/api/wins') return Response.json(entries)
+        if (path === '/api/wins?view=players') return Response.json([])
+        if (path.startsWith('/api/wins?bet=')) {
+          return Response.json(entries.filter(entry => entry.bet === Number(new URL(path, 'https://test').searchParams.get('bet'))))
+        }
+      }
+      return new Response(null, { status: 503 })
+    })
+    const wrapper = mountWith(quiet())
+    await flushPromises()
+    await wrapper.get('[data-testid="wins-open"]').trigger('click')
+    await flushPromises()
+    const table = wrapper.get('[data-testid="top-wins-table"]')
+    const rows = table.findAll('tbody tr')
+    expect(rows).toHaveLength(3)
+    expect(rows[0]!.get('td').text()).toContain('Small stake')
+    expect(rows[0]!.findAll('td').slice(1).map(cell => cell.text())).toEqual([
+      formatEuros(100_000), formatEuros(20), '5,000×',
+    ])
+    expect(rows[1]!.get('td').text()).toContain('Big stake')
+    expect(rows[1]!.findAll('td')[3]!.text()).toBe('400×')
+    expect(rows[2]!.findAll('td')[3]!.text()).toBe('1.54×')
+    expect(table.get('[aria-sort="descending"]').text()).toBe('Multiplier')
+
+    await wrapper.get('[data-testid="locale-et"]').trigger('click')
+    expect(table.get('[aria-sort="descending"]').text()).toBe('Kordaja')
+    expect(table.findAll('tbody tr')[2]!.findAll('td')[3]!.text()).toBe('1,54×')
+    await wrapper.get('[data-testid="locale-fi"]').trigger('click')
+    expect(table.get('[aria-sort="descending"]').text()).toBe('Kerroin')
+
+    await wrapper.get('[data-testid="leaderboard-bet"]').setValue('20')
+    await flushPromises()
+    expect(table.findAll('tbody tr')).toHaveLength(1)
+    expect(table.get('tbody tr').text()).toContain('Small stake')
+    wrapper.unmount()
+  })
+
   it('shows all players independently of the scoreboard bet filter', async () => {
     const players = Array.from({ length: 35 }, (_, index) => ({
       name: `Player ${index}`,
