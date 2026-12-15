@@ -3,9 +3,17 @@
   "name": "snowbonanza",
   "compatibility_date": "2026-12-14",
   "main": "worker/index.ts",
+  "routes": [
+    { "pattern": "krismas.dev", "custom_domain": true }
+  ],
+  "vars": {
+    "APP_ORIGIN": "https://krismas.dev"
+  },
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
   },
   "d1_databases": [
     {

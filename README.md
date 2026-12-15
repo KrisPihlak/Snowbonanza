@@ -21,7 +21,39 @@ The aurora does not pay and does not join a cluster. Auroras that are still on t
 
 The feature starts at 5×. Every winning tumble adds 1, and that multiplier carries into the next free spin. When the free spins end, the total stays on screen until you press Collect.
 
-You start with 1,000 credits. Bets are 10, 20, 40, 80, and 160. Auto pauses briefly between spins. Turbo starts the next one as soon as the last one finishes. Both stop at the end of a feature until you collect.
+With an account, your first visit each day adds €50 in play money. Bets range from €0.20 to €160. Auto pauses briefly between spins. Turbo starts the next one as soon as the last one finishes. Both stop at the end of a feature until you collect.
+
+## Accounts and play money
+
+With the Cloudflare database connected, accounts receive €50 on their first login or resumed visit of each Estonian calendar day (`Europe/Tallinn`). Existing balances and winnings remain. Missed days earn nothing; refreshing or signing in on another device does not earn another grant that day. New accounts start with that day's €50, regardless of any balance saved in the browser. The static Vite demo retains its local manual deposits for development.
+
+When less than the minimum €0.20 bet remains, **Ask for more** sends a request to `krispihlak56@gmail.com`. One request can be pending per account. The email opens a page where the owner enters an amount in euros and confirms it. Previewing the link does not grant anything, and confirming twice does not grant twice. Links expire after seven days. The waiting game checks for approval every ten seconds while visible; returning to the tab also refreshes the balance.
+
+Accounts, daily grants and requests are stored in D1. The additional tables are created automatically; existing account balances are preserved. Grants are accounted for separately from gameplay saves so a delayed save cannot overwrite an approval. As before, gameplay runs in the browser: this is a casual play-money game, not a server-verified currency ledger.
+
+### Enable request emails
+
+The feature is implemented, but sending requires a verified sender domain and email binding. Until configured, requesting money displays an error and allows retry; no request is left stuck.
+
+1. Onboard a domain in [Cloudflare Email Sending](https://developers.cloudflare.com/email-service/configuration/domains/).
+2. Verify `krispihlak56@gmail.com` as a [destination address](https://developers.cloudflare.com/email-service/configuration/destination-addresses/).
+3. Add a binding and variables to `wrangler.jsonc`, replacing the example sender and site origin with your own:
+
+```json
+{
+  "send_email": [
+    { "name": "EMAIL", "destination_address": "krispihlak56@gmail.com" }
+  ],
+  "vars": {
+    "EMAIL_FROM": "manguraha@your-domain.example",
+    "APP_ORIGIN": "https://your-site.example"
+  }
+}
+```
+
+Merge those fields into the existing configuration, preserving the database and asset settings. `APP_ORIGIN` is the canonical site address used in approval links. The recipient is fixed on the server; players cannot choose another destination. Keep approval links private: possession of a link authorizes that one request.
+
+After configuring and deploying, test one request from a depleted account, choose an amount from the email, and confirm the waiting game receives it. Local automated tests use a fake email sender and real SQLite; they do not send real email. See the [Workers email API](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/) for binding details.
 
 ## Randomness and the math
 

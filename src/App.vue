@@ -24,6 +24,7 @@ import {
   enterAccount,
   probeAccount,
   pushAccountBalance,
+  requestCredits,
   resumeAccount,
   validAccountCode,
   validAccountName,
@@ -55,13 +56,34 @@ const session = ref(createSession(readBalance()))
 const accountToken = ref(readToken())
 
 const accountSynced = ref(false)
+const accountCredits = ref(0)
+const creditRequestPending = ref(false)
+const creditRequestBusy = ref(false)
+let knownCredits = 0
+let balanceVersion = 0
+let balanceSync: Promise<void> = Promise.resolve()
+let accountRefreshing = false
 
 watch(
   () => session.value.balance,
   (balance) => {
+    balanceVersion++
     saveBalance(balance)
-    if (accountToken.value && accountSynced.value) void pushAccountBalance(accountToken.value, balance)
+    if (accountToken.value && accountSynced.value) {
+      const token = accountToken.value
+      const credits = accountCredits.value
+      // Save in order, carrying only the grants already reflected in this balance snapshot.
+      balanceSync = balanceSync.then(async () => {
+        const result = await pushAccountBalance(token, balance, credits)
+        if (result.status === 'ok' && token === accountToken.value) {
+          knownCredits = Math.max(knownCredits, result.session.credits)
+          creditRequestPending.value = result.session.creditRequestPending
+          applyIssuedCredits()
+        }
+      })
+    }
   },
+  { flush: 'sync' },
 )
 const lastWin = ref(0)
 const autoMode = ref<'off' | 'auto' | 'turbo'>('off')
@@ -129,6 +151,18 @@ const nameDraft = ref('')
 const codeDraft = ref('')
 const depositDraft = ref('')
 const bankError = ref('')
+let creditPoll: ReturnType<typeof setInterval> | undefined
+
+watch(
+  () => depositOpen.value && creditRequestPending.value && Boolean(accountToken.value),
+  (waiting) => {
+    clearInterval(creditPoll)
+    if (waiting) creditPoll = setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshAccount()
+    }, 10_000)
+  },
+)
+onBeforeUnmount(() => clearInterval(creditPoll))
 
 const needsName = computed(() => playerName.value.trim() === '')
 const needsAccount = computed(() => accountReady.value && accountGate.value === 'server' && accountToken.value === '')
@@ -165,6 +199,21 @@ const panelsClear = computed(
 const canOpenGuide = computed(() => panelsClear.value && !winsOpen.value)
 const canOpenWins = computed(() => panelsClear.value && !guideOpen.value)
 const canDeposit = computed(() => panelsClear.value && !winsOpen.value && !guideOpen.value && phase.value === 'idle')
+
+watch([phase, notice], applyIssuedCredits, { flush: 'post' })
+
+function applyIssuedCredits() {
+  // Round settlement uses its opening balance; apply incoming grants after it finishes.
+  if (phase.value !== 'idle' || notice.value) return
+  const added = knownCredits - accountCredits.value
+  if (added <= 0) return
+  accountSynced.value = false
+  accountCredits.value = knownCredits
+  session.value = { ...session.value, balance: session.value.balance + added }
+  accountSynced.value = true
+  creditRequestPending.value = false
+  depositOpen.value = false
+}
 
 const lowSymbols = payingSymbolIds.filter((id) => symbolTier(id) === 'low')
 const highSymbols = payingSymbolIds.filter((id) => symbolTier(id) === 'high')
@@ -553,28 +602,54 @@ function offerDepositIfBroke() {
 
 function applyAccount(next: AccountSession) {
   accountSynced.value = false
+  accountCredits.value = next.credits
+  knownCredits = next.credits
+  creditRequestPending.value = next.creditRequestPending
   accountToken.value = next.token
   saveToken(next.token)
   playerName.value = next.name
   savePlayerName(next.name)
   session.value = { ...session.value, balance: next.balance }
-  depositOpen.value = next.balance === 0
+  depositOpen.value = next.balance < betLevels[0]
   bankError.value = ''
   codeDraft.value = ''
   accountSynced.value = true
 }
 
 async function refreshAccount() {
-  if (!accountToken.value || phase.value !== 'idle' || notice.value) return
-  const result = await resumeAccount(accountToken.value)
-  if (result.status === 'ok') {
-    applyAccount(result.session)
-    return
+  if (accountRefreshing || !accountToken.value || phase.value !== 'idle' || notice.value) return
+  accountRefreshing = true
+  try {
+    await balanceSync
+    if (phase.value !== 'idle' || notice.value) return
+    const token = accountToken.value
+    const version = balanceVersion
+    const result = await resumeAccount(token)
+    if (token !== accountToken.value) return
+    if (result.status === 'ok') {
+      knownCredits = Math.max(knownCredits, result.session.credits)
+      if (version === balanceVersion && phase.value === 'idle' && !notice.value) applyAccount(result.session)
+      else applyIssuedCredits()
+    } else if (result.status === 'rejected') {
+      accountToken.value = ''
+      clearToken()
+      accountSynced.value = true
+    }
+  } finally {
+    accountRefreshing = false
   }
-  if (result.status === 'rejected') {
-    accountToken.value = ''
-    clearToken()
-    accountSynced.value = true
+}
+
+async function requestMoreCredits() {
+  if (creditRequestBusy.value || creditRequestPending.value || session.value.balance >= betLevels[0]) return
+  creditRequestBusy.value = true
+  bankError.value = ''
+  try {
+    await balanceSync
+    if (await requestCredits(accountToken.value)) creditRequestPending.value = true
+    else bankError.value = t('bank.requestFailed')
+  } finally {
+    creditRequestBusy.value = false
   }
 }
 
@@ -605,7 +680,7 @@ function showAccountError(status: 'taken' | 'rejected' | 'invalid' | 'offline') 
 async function submitAccount() {
   const draft = accountDraft()
   if (!draft) return
-  const result = await enterAccount(draft.name, draft.code, session.value.balance)
+  const result = await enterAccount(draft.name, draft.code)
   if (result.status === 'ok') applyAccount(result.session)
   else showAccountError(result.status)
 }
@@ -663,6 +738,7 @@ function openDeposit() {
   if (!canDeposit.value) return
   bankError.value = ''
   depositOpen.value = true
+  if (accountGate.value === 'server') void refreshAccount()
 }
 
 async function loadBoard() {
@@ -799,7 +875,7 @@ onMounted(() => {
           :disabled="!canDeposit"
           @click="openDeposit"
         >
-          {{ t('hud.deposit') }}
+          {{ t(accountGate === 'server' ? 'bank.requestButton' : 'hud.deposit') }}
         </button>
         <p class="readout" data-testid="win" aria-live="polite">
           {{ t('hud.win') }} <strong :key="lastWin">{{ money(lastWin) }}</strong>
@@ -1202,6 +1278,7 @@ onMounted(() => {
           <p class="notice-detail">{{ t('bank.accountHint') }}</p>
           <p v-if="bankError" class="bank-error" data-testid="bank-error">{{ bankError }}</p>
           <button type="submit" class="spin" data-testid="account-continue">{{ t('bank.continue') }}</button>
+          <p class="notice-detail">{{ t('bank.dailyHint') }}</p>
         </form>
       </div>
       <div v-else-if="needsName" class="notice bank" data-testid="bank">
@@ -1224,7 +1301,27 @@ onMounted(() => {
         </form>
       </div>
       <div v-else-if="accountReady && depositOpen" class="notice bank" data-testid="bank">
-        <form class="notice-card" @submit.prevent="submitDeposit">
+        <div v-if="accountGate === 'server'" class="notice-card" data-testid="credit-request">
+          <p class="notice-kicker">Snowbonanza</p>
+          <h2>{{ t('bank.playMoney') }}</h2>
+          <p class="notice-detail">{{ t('bank.dailyHint') }}</p>
+          <p class="notice-detail">{{ t(creditRequestPending ? 'bank.requestPending' : 'bank.requestHint') }}</p>
+          <p v-if="bankError" class="bank-error">{{ bankError }}</p>
+          <button
+            v-if="!creditRequestPending"
+            type="button"
+            class="spin"
+            data-testid="request-credits"
+            :disabled="creditRequestBusy || session.balance >= betLevels[0]"
+            @click="requestMoreCredits"
+          >
+            {{ t(creditRequestBusy ? 'bank.requestSending' : 'bank.requestButton') }}
+          </button>
+          <button type="button" class="bank-close" data-testid="deposit-close" @click="closeDeposit">
+            {{ t('bank.close') }}
+          </button>
+        </div>
+        <form v-else class="notice-card" @submit.prevent="submitDeposit">
           <p class="notice-kicker">Snowbonanza</p>
           <h2>{{ session.balance === 0 ? t('bank.depositTitle') : t('bank.addTitle') }}</h2>
           <label class="bank-field">

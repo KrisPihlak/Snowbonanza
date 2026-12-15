@@ -2,7 +2,7 @@ import { topWinLimit } from '../src/game/player'
 import { betLevels } from '../src/game/session'
 import { normalizeWin } from '../src/game/sharedWins'
 
-interface Prepared {
+export interface Prepared {
   bind(...values: unknown[]): Prepared
   all<T>(): Promise<{ results?: T[] }>
   run(): Promise<unknown>
@@ -10,6 +10,7 @@ interface Prepared {
 
 export interface WinsDatabase {
   prepare(query: string): Prepared
+  batch?(statements: Prepared[]): Promise<unknown>
 }
 
 let tableReady: Promise<void> | undefined

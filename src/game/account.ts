@@ -7,6 +7,8 @@ export interface AccountSession {
   name: string
   token: string
   balance: number
+  credits: number
+  creditRequestPending: boolean
 }
 
 export type AccountFailure = 'taken' | 'rejected' | 'invalid' | 'offline'
@@ -43,26 +45,42 @@ export async function probeAccount(): Promise<boolean> {
 }
 
 /** Logs in when the name and code match. Creates the account when the name is new. */
-export async function enterAccount(name: string, code: string, balance: number): Promise<AccountResult> {
-  return postAccount({ action: 'enter', name, code, balance })
+export async function enterAccount(name: string, code: string): Promise<AccountResult> {
+  return postAccount({ action: 'enter', name, code })
 }
 
 export async function resumeAccount(token: string): Promise<AccountResult> {
   return postAccount({ action: 'resume', token })
 }
 
-export async function pushAccountBalance(token: string, balance: number): Promise<boolean> {
-  const result = await postAccount({ action: 'balance', token, balance })
-  return result.status === 'ok'
+export async function pushAccountBalance(token: string, balance: number, credits: number): Promise<AccountResult> {
+  return postAccount({ action: 'balance', token, balance, credits })
+}
+
+export async function requestCredits(token: string): Promise<boolean> {
+  try {
+    const response = await fetch('/api/credits', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token }),
+    })
+    return response.ok
+  } catch {
+    return false
+  }
 }
 
 function parseSession(body: unknown): AccountSession | null {
   if (!body || typeof body !== 'object') return null
-  const record = body as { name?: unknown; token?: unknown; balance?: unknown }
+  const record = body as { name?: unknown; token?: unknown; balance?: unknown; credits?: unknown; creditRequestPending?: unknown }
   if (typeof record.name !== 'string' || !validAccountName(record.name)) return null
   if (typeof record.token !== 'string' || record.token.length < 16) return null
   if (typeof record.balance !== 'number' || !validAccountBalance(record.balance)) return null
-  return { name: record.name.trim(), token: record.token, balance: record.balance }
+  const credits = record.credits ?? 0
+  if (typeof credits !== 'number' || !Number.isSafeInteger(credits) || credits < 0) return null
+  return {
+    name: record.name.trim(), token: record.token, balance: record.balance, credits,
+    creditRequestPending: record.creditRequestPending === true,
+  }
 }
 
 async function postAccount(body: unknown): Promise<AccountResult> {

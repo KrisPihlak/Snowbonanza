@@ -6,6 +6,10 @@ import type { SymbolSource } from '../game/random'
 import { clusterWin, type SymbolId } from '../game/symbols'
 import { betLevels, formatEuros } from '../game/session'
 import { setLocale } from '../i18n'
+import { handleAccount } from '../../worker/account'
+import { handleCreditApproval, handleCreditRequest, type CreditEmailEnv } from '../../worker/credits'
+import type { AccountSession } from '../game/account'
+import { sqliteDb } from './helpers/database'
 
 vi.stubGlobal(
   'ResizeObserver',
@@ -512,6 +516,58 @@ describe('App', () => {
     expect(wrapper.find('[data-testid="free-spins"]').exists()).toBe(false)
   })
 
+  it('requests play money, allows retry after email failure, and receives the chosen grant while waiting', async () => {
+    const { db, sqlite } = sqliteDb()
+    const origin = 'https://snowbonanza.test'
+    const response = await handleAccount(new Request(`${origin}/api/account`, {
+      method: 'POST', body: JSON.stringify({ action: 'enter', name: 'Ada', code: '1234' }),
+    }), db)
+    const account = await response.json() as AccountSession
+    sqlite.prepare('UPDATE accounts SET balance = ? WHERE token = ?').run(-account.credits, account.token)
+    localStorage.setItem('snowbonanza-token', account.token)
+    const messages: string[] = []
+    const env: CreditEmailEnv = { EMAIL_FROM: 'bank@snowbonanza.test' }
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const request = new Request(`${origin}${String(input)}`, init)
+      if (String(input) === '/api/account') return handleAccount(request, db)
+      if (String(input) === '/api/credits') return handleCreditRequest(request, db, env)
+      return Response.json([])
+    })
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    const wrapper = mountWith(quiet())
+    try {
+      await flushPromises()
+      expect(wrapper.find('[data-testid="credit-request"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="deposit-amount"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="credit-request"]').text()).toContain('€50')
+      await wrapper.get('[data-testid="request-credits"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="credit-request"]').text()).toContain('could not be sent')
+
+      vi.useFakeTimers()
+      env.EMAIL = { async send(message) { messages.push(message.text) } }
+      await wrapper.get('[data-testid="request-credits"]').trigger('click')
+      // Hashing the approval token uses asynchronous Web Crypto.
+      await vi.waitFor(() => expect(messages).toHaveLength(1))
+      await flushPromises()
+      expect(wrapper.get('[data-testid="credit-request"]').text()).toContain('sent to Kris')
+      expect(wrapper.find('[data-testid="request-credits"]').exists()).toBe(false)
+      const link = messages[0]!.match(/https:\/\/\S+/)![0]
+      await handleCreditApproval(new Request(link, {
+        method: 'POST', headers: { origin }, body: new URLSearchParams({ amount: '76,54' }),
+      }), db)
+      await vi.advanceTimersByTimeAsync(10_000)
+      await flushPromises()
+      expect(wrapper.find('[data-testid="credit-request"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="balance"]').text()).toContain('€76.54')
+      expect(wrapper.get('[data-testid="spin"]').attributes('disabled')).toBeUndefined()
+    } finally {
+      wrapper.unmount()
+      vi.useRealTimers()
+      sqlite.close()
+    }
+  })
+
   it('keeps the balance on an account when the server answers', async () => {
     const accounts = new Map<string, { name: string; code: string; token: string; balance: number }>()
     const pushedBalances: number[] = []
@@ -531,7 +587,7 @@ describe('App', () => {
           const saved = accounts.get(body.name)
           if (saved && saved.code !== body.code) return Response.json({ error: 'rejected' }, { status: 401 })
           if (saved) return Response.json({ name: saved.name, token: saved.token, balance: saved.balance })
-          const session = { name: body.name, code: body.code, token: 'token-token-token', balance: body.balance ?? 0 }
+          const session = { name: body.name, code: body.code, token: 'token-token-token', balance: 5000 }
           accounts.set(body.name, session)
           return Response.json({ name: session.name, token: session.token, balance: session.balance })
         }
@@ -565,7 +621,7 @@ describe('App', () => {
       await flushPromises()
 
       expect(wrapper.find('[data-testid="bank"]').exists()).toBe(false)
-      expect(wrapper.get('[data-testid="balance"]').text()).toContain('€250.00')
+      expect(wrapper.get('[data-testid="balance"]').text()).toContain('€50.00')
       expect(localStorage.getItem('snowbonanza-token')).toBe('token-token-token')
       wrapper.unmount()
 
@@ -583,14 +639,14 @@ describe('App', () => {
       await returning.get('[data-testid="bank"] form').trigger('submit')
       await flushPromises()
       expect(returning.find('[data-testid="bank"]').exists()).toBe(false)
-      expect(returning.get('[data-testid="balance"]').text()).toContain('€250.00')
+      expect(returning.get('[data-testid="balance"]').text()).toContain('€50.00')
       returning.unmount()
 
       localStorage.setItem('snowbonanza-balance', '100')
       const again = mountWith(quiet())
       await flushPromises()
       expect(again.find('[data-testid="account-code"]').exists()).toBe(false)
-      expect(again.get('[data-testid="balance"]').text()).toContain('€250.00')
+      expect(again.get('[data-testid="balance"]').text()).toContain('€50.00')
       expect(pushedBalances).not.toContain(100)
     } finally {
       vi.stubGlobal('fetch', original)
