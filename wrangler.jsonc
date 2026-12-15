@@ -4,10 +4,11 @@
   "compatibility_date": "2026-12-14",
   "main": "worker/index.ts",
   "routes": [
-    { "pattern": "krismas.dev", "custom_domain": true }
+    { "pattern": "krismas.dev", "custom_domain": true },
+    { "pattern": "snowbonanza.krismas.dev", "custom_domain": true }
   ],
   "vars": {
-    "APP_ORIGIN": "https://krismas.dev",
+    "APP_ORIGIN": "https://snowbonanza.krismas.dev",
     "EMAIL_FROM": "manguraha@krismas.dev"
   },
   "send_email": [
