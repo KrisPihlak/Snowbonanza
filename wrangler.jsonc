@@ -7,8 +7,12 @@
     { "pattern": "krismas.dev", "custom_domain": true }
   ],
   "vars": {
-    "APP_ORIGIN": "https://krismas.dev"
+    "APP_ORIGIN": "https://krismas.dev",
+    "EMAIL_FROM": "manguraha@krismas.dev"
   },
+  "send_email": [
+    { "name": "EMAIL", "destination_address": "krispihlak56@gmail.com" }
+  ],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
