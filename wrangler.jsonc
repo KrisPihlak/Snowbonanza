@@ -3,28 +3,25 @@
   "name": "snowbonanza",
   "compatibility_date": "2026-12-14",
   "main": "worker/index.ts",
-  "routes": [
-    { "pattern": "krismas.dev", "custom_domain": true },
-    { "pattern": "snowbonanza.krismas.dev", "custom_domain": true }
-  ],
+  "routes": [{ "pattern": "snowbonanza.krismas.dev", "custom_domain": true }],
   "vars": {
     "APP_ORIGIN": "https://snowbonanza.krismas.dev",
-    "EMAIL_FROM": "manguraha@krismas.dev"
+    "EMAIL_FROM": "manguraha@krismas.dev",
   },
   "send_email": [
-    { "name": "EMAIL", "destination_address": "krispihlak56@gmail.com" }
+    { "name": "EMAIL", "destination_address": "krispihlak56@gmail.com" },
   ],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*"],
   },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "snowbonanza",
-      "database_id": "85bf46b9-97ab-4d73-af3b-a0581c4451ab"
-    }
-  ]
+      "database_id": "85bf46b9-97ab-4d73-af3b-a0581c4451ab",
+    },
+  ],
 }
