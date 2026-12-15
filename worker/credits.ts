@@ -6,7 +6,7 @@ import type { WinsDatabase } from './wins'
 export const creditApprover = 'krispihlak56@gmail.com'
 
 export interface CreditEmailEnv {
-  EMAIL?: { send(message: { from: string; to: string; subject: string; text: string }): Promise<unknown> }
+  EMAIL?: { send(message: { from: string; to: string; subject: string; text: string; replyTo?: string }): Promise<unknown> }
   EMAIL_FROM?: string
   APP_ORIGIN?: string
 }

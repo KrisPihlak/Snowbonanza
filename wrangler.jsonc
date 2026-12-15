@@ -7,6 +7,7 @@
   "vars": {
     "APP_ORIGIN": "https://snowbonanza.krismas.dev",
     "EMAIL_FROM": "manguraha@krismas.dev",
+    "CONTACT_EMAIL_FROM": "portfolio@krismas.dev",
   },
   "send_email": [
     { "name": "EMAIL", "destination_address": "krispihlak56@gmail.com" },

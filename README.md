@@ -61,6 +61,14 @@ Live spins use the Web Crypto generator (`crypto.getRandomValues`). A draw that 
 
 The unit tests replay fixed seeds through the pay model. They check that symbols land in proportion to their weights, and that return, hit rate, and bonus rate on long samples stay inside the band the model was tuned for. The math does not import the renderer, so those checks run without a canvas.
 
+## Portfolio inquiries
+
+`POST /api/contact` serves the contact form on the separate `KrisPihlak.github.io` portfolio. It reuses this Worker's `EMAIL` and `DB` bindings and sends from `CONTACT_EMAIL_FROM` (`portfolio@krismas.dev`) to the fixed, verified owner address. The visitor's validated email is set as Reply-To. No contact messages or reply addresses are stored in D1.
+
+The endpoint supports CORS only for `https://krismas.dev` and `https://www.krismas.dev`. It requires JSON, bounds the request body to 16 KiB, validates field sizes, and ignores a honeypot field. Atomic D1 counters cap send attempts at three per connecting IP per UTC hour and fifty overall per UTC day. IPs are stored only as time-bucketed hashes, and expired counters are removed on later requests. Failed mail attempts also consume quota. Sending or database errors fail closed with a retryable response.
+
+Deploy this backend before the portfolio frontend. No new DNS or mail-provider setup is required when the existing sender domain, owner destination, email binding and D1 binding are already working. Contact tests use a fake email sender and real SQLite; they never send actual email.
+
 ## Project
 
 Vue 3 and TypeScript draw the page. PixiJS draws the board. Vitest covers the engine, the math samples, and the shell.
