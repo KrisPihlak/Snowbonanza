@@ -316,11 +316,13 @@ describe('App', () => {
     await flushPromises()
     expect(board.text()).toContain('No wins yet.')
     expect(board.find('[data-testid="top-wins-table"]').exists()).toBe(false)
+    expect(board.find('[data-testid="player-leaderboard"]').exists()).toBe(false)
+    await board.get('[data-testid="wins-tab-players"]').trigger('click')
     expect(board.get('[data-testid="player-leaderboard"]').text()).toContain(won)
   })
 
   it('shows all players independently of the scoreboard bet filter', async () => {
-    const players = Array.from({ length: 12 }, (_, index) => ({
+    const players = Array.from({ length: 35 }, (_, index) => ({
       name: `Player ${index}`,
       win: 900 - index,
       bet: betLevels[0],
@@ -337,17 +339,27 @@ describe('App', () => {
     await wrapper.get('[data-testid="wins-open"]').trigger('click')
     await flushPromises()
 
+    expect(wrapper.find('[data-testid="player-leaderboard"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="wins-tab-wins"]').attributes('aria-selected')).toBe('true')
+    await wrapper.get('[data-testid="wins-tab-players"]').trigger('click')
+    expect(wrapper.get('[data-testid="wins-tab-players"]').attributes('aria-selected')).toBe('true')
+    expect(wrapper.find('[data-testid="leaderboard-bet"]').exists()).toBe(false)
     const leaderboard = wrapper.get('[data-testid="player-leaderboard"]')
-    expect(leaderboard.findAll('tbody tr')).toHaveLength(12)
+    expect(leaderboard.findAll('tbody tr')).toHaveLength(35)
     expect(leaderboard.get('tbody tr').text()).toContain('Player 0')
     expect(leaderboard.get('tbody tr').text()).toContain(formatEuros(900))
     expect(leaderboard.get('tbody tr').text()).toContain(formatEuros(betLevels[0]))
-    expect(leaderboard.text()).toContain('Player 11')
+    expect(leaderboard.text()).toContain('Player 34')
 
+    await wrapper.get('[data-testid="wins-tab-wins"]').trigger('click')
     await wrapper.get('[data-testid="leaderboard-bet"]').setValue(String(betLevels[1]))
     await flushPromises()
     expect(wrapper.find('[data-testid="top-wins-table"]').exists()).toBe(false)
-    expect(leaderboard.findAll('tbody tr')).toHaveLength(12)
+    await wrapper.get('[data-testid="wins-tab-wins"]').trigger('keydown', { key: 'ArrowRight' })
+    expect(wrapper.get('[data-testid="wins-tab-players"]').attributes('aria-selected')).toBe('true')
+    expect(wrapper.get('[data-testid="player-leaderboard"]').findAll('tbody tr')).toHaveLength(35)
+    await wrapper.get('[role="tabpanel"]').trigger('keydown', { key: 'Escape' })
+    expect(wrapper.find('[data-testid="leaderboard"]').exists()).toBe(false)
     wrapper.unmount()
   })
 

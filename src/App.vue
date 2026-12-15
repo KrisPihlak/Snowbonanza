@@ -119,6 +119,8 @@ const topWins = ref<TopWin[]>(readTopWins())
 const boardRows = ref<TopWin[]>([])
 const playerRows = ref<TopWin[]>([])
 const boardBet = ref('all')
+const winsTab = ref<'wins' | 'players'>('wins')
+const winsTabs = useTemplateRef('winsTabs')
 const accountGate = ref<'checking' | 'local' | 'server'>('checking')
 const accountReady = ref(false)
 const depositOpen = ref(readPlayerName() !== '' && readBalance() === 0)
@@ -688,6 +690,15 @@ function closeWins() {
   winsOpen.value = false
 }
 
+function navigateWinsTabs(event: KeyboardEvent) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+  event.preventDefault()
+  winsTab.value = event.key === 'Home' ? 'wins'
+    : event.key === 'End' ? 'players'
+    : winsTab.value === 'wins' ? 'players' : 'wins'
+  winsTabs.value?.querySelector<HTMLButtonElement>(`#wins-tab-${winsTab.value}`)?.focus()
+}
+
 function recover(before: Session) {
   session.value = settle(before, { bet: before.bet, totalWin: shownWin.value })
   lastWin.value = shownWin.value
@@ -1061,50 +1072,89 @@ onMounted(() => {
           </div>
         </div>
       </div>
-      <div v-if="winsOpen" class="guide" data-testid="leaderboard" role="dialog" aria-modal="true">
+      <div
+        v-if="winsOpen"
+        class="guide wins-dialog"
+        data-testid="leaderboard"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="wins-title"
+        @keydown.esc="closeWins"
+      >
         <div class="guide-sheet">
           <header class="guide-head">
             <div>
               <p class="notice-kicker">{{ playerName }}</p>
-              <h2>{{ t('bank.boardTitle') }}</h2>
+              <h2 id="wins-title">{{ t(winsTab === 'wins' ? 'bank.boardTitle' : 'bank.playersTitle') }}</h2>
             </div>
             <button type="button" class="guide-close" data-testid="wins-close" @click="closeWins">
               {{ t('bank.close') }}
             </button>
           </header>
-          <div class="guide-body">
-            <label class="bank-field board-filter">
-              {{ t('bank.filter') }}
-              <select data-testid="leaderboard-bet" v-model="boardBet" @change="loadBoard">
-                <option value="all">{{ t('bank.allBets') }}</option>
-                <option v-for="level in betLevels" :key="level" :value="String(level)">
-                  {{ money(level) }}
-                </option>
-              </select>
-            </label>
-            <p v-if="boardRows.length === 0" class="guide-note">{{ t('bank.empty') }}</p>
-            <table v-else class="wins-table" data-testid="top-wins-table">
-              <thead>
-                <tr>
-                  <th>{{ t('bank.player') }}</th>
-                  <th>{{ t('bank.win') }}</th>
-                  <th>{{ t('bank.bet') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="(entry, index) in boardRows"
-                  :key="`${entry.name}-${entry.win}-${entry.bet}-${index}`"
-                  :class="{ 'win-max': entry.bet > 0 && entry.win >= entry.bet * maxWinMultiplier }"
-                >
-                  <td>{{ entry.name }}</td>
-                  <td>{{ money(entry.win) }}</td>
-                  <td>{{ money(entry.bet) }}</td>
-                </tr>
-              </tbody>
-            </table>
-            <section class="player-leaderboard" data-testid="player-leaderboard">
-              <h3>{{ t('bank.playersTitle') }}</h3>
+          <div
+            ref="winsTabs"
+            class="guide-tabs"
+            role="tablist"
+            :aria-label="t('hud.wins')"
+            @keydown="navigateWinsTabs"
+          >
+            <button
+              v-for="tab in (['wins', 'players'] as const)"
+              :id="`wins-tab-${tab}`"
+              :key="tab"
+              type="button"
+              role="tab"
+              :data-testid="`wins-tab-${tab}`"
+              :aria-selected="winsTab === tab"
+              :aria-controls="`wins-panel-${tab}`"
+              :tabindex="winsTab === tab ? 0 : -1"
+              :class="{ 'guide-tab-on': winsTab === tab }"
+              @click="winsTab = tab"
+            >
+              {{ t(tab === 'wins' ? 'bank.boardTitle' : 'bank.playersTitle') }}
+            </button>
+          </div>
+          <div
+            :id="`wins-panel-${winsTab}`"
+            :key="winsTab"
+            class="guide-body"
+            role="tabpanel"
+            :aria-labelledby="`wins-tab-${winsTab}`"
+            tabindex="0"
+          >
+            <template v-if="winsTab === 'wins'">
+              <label class="bank-field board-filter">
+                {{ t('bank.filter') }}
+                <select data-testid="leaderboard-bet" v-model="boardBet" @change="loadBoard">
+                  <option value="all">{{ t('bank.allBets') }}</option>
+                  <option v-for="level in betLevels" :key="level" :value="String(level)">
+                    {{ money(level) }}
+                  </option>
+                </select>
+              </label>
+              <p v-if="boardRows.length === 0" class="guide-note">{{ t('bank.empty') }}</p>
+              <table v-else class="wins-table" data-testid="top-wins-table">
+                <thead>
+                  <tr>
+                    <th>{{ t('bank.player') }}</th>
+                    <th>{{ t('bank.win') }}</th>
+                    <th>{{ t('bank.bet') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="(entry, index) in boardRows"
+                    :key="`${entry.name}-${entry.win}-${entry.bet}-${index}`"
+                    :class="{ 'win-max': entry.bet > 0 && entry.win >= entry.bet * maxWinMultiplier }"
+                  >
+                    <td>{{ entry.name }}</td>
+                    <td>{{ money(entry.win) }}</td>
+                    <td>{{ money(entry.bet) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </template>
+            <section v-else data-testid="player-leaderboard">
               <p class="guide-note">{{ t('bank.playersHint') }}</p>
               <p v-if="playerRows.length === 0" class="guide-note">{{ t('bank.empty') }}</p>
               <table v-else class="wins-table">
@@ -1901,8 +1951,84 @@ button:disabled {
   border-collapse: collapse;
 }
 
-.player-leaderboard {
-  margin-top: 28px;
+.wins-dialog {
+  position: fixed;
+  box-sizing: border-box;
+  padding-top: max(12px, env(safe-area-inset-top));
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+
+.wins-dialog .guide-head,
+.wins-dialog .guide-tabs {
+  flex-shrink: 0;
+}
+
+.wins-dialog .guide-body {
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.wins-dialog .wins-table {
+  table-layout: fixed;
+}
+
+.wins-dialog .wins-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #10243b;
+}
+
+.wins-dialog .wins-table td {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.wins-dialog .wins-table th:last-child {
+  width: 22%;
+}
+
+.wins-dialog .guide-tabs button {
+  height: auto;
+  min-height: 36px;
+  padding: 6px 10px;
+  letter-spacing: 0.04em;
+}
+
+@media (max-width: 480px) {
+  .wins-dialog {
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+
+  .wins-dialog .guide-head {
+    padding: 14px 12px 8px;
+    gap: 8px;
+  }
+
+  .wins-dialog .guide-head h2 {
+    font-size: 22px;
+  }
+
+  .wins-dialog .guide-body {
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+
+  .wins-dialog .wins-table th,
+  .wins-dialog .wins-table td {
+    padding: 10px 4px;
+  }
+
+  .wins-dialog .wins-table td {
+    font-size: 14px;
+  }
+
+  .wins-dialog .wins-table th {
+    font-size: 10px;
+    letter-spacing: 0.04em;
+  }
 }
 
 .wins-table th,
