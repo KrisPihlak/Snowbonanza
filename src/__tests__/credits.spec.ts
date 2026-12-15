@@ -53,6 +53,7 @@ describe('play money requests', () => {
     const page = await handleCreditApproval(new Request(f.link()), f.db)
     expect(await page.text()).toContain('name="amount"')
     expect(page.headers.get('cache-control')).toBe('no-store')
+    expect(page.headers.get('referrer-policy')).toBe('same-origin')
     expect((await f.balance()).balance).toBe(0)
     expect((await f.balance()).creditRequestPending).toBe(true)
   })
@@ -84,6 +85,9 @@ describe('play money requests', () => {
       expect(await response.text()).toContain('Sisesta sobiv summa')
     }
     expect((await handleCreditApproval(approve(f.link(), '50', 'https://another.test'), f.db)).status).toBe(403)
+    expect((await handleCreditApproval(approve(f.link(), '50', 'null'), f.db)).status).toBe(403)
+    const noOrigin = new Request(f.link(), { method: 'POST', body: new URLSearchParams({ amount: '50' }) })
+    expect((await handleCreditApproval(noOrigin, f.db)).status).toBe(403)
     expect((await handleCreditApproval(new Request(`${origin}/api/credits/approve?key=${'a'.repeat(64)}`), f.db)).status).toBe(404)
     expect((await f.balance()).balance).toBe(0)
   })

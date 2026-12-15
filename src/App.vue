@@ -198,7 +198,11 @@ const panelsClear = computed(
 
 const canOpenGuide = computed(() => panelsClear.value && !winsOpen.value)
 const canOpenWins = computed(() => panelsClear.value && !guideOpen.value)
-const canDeposit = computed(() => panelsClear.value && !winsOpen.value && !guideOpen.value && phase.value === 'idle')
+const belowMinimumBet = computed(() => session.value.balance < betLevels[0])
+const canDeposit = computed(() =>
+  panelsClear.value && !winsOpen.value && !guideOpen.value && phase.value === 'idle' &&
+  (accountGate.value !== 'server' || belowMinimumBet.value),
+)
 
 watch([phase, notice], applyIssuedCredits, { flush: 'post' })
 
@@ -597,7 +601,8 @@ async function noteWin(win: number, bet: number) {
 
 function offerDepositIfBroke() {
   if (signingIn.value || needsName.value || notice.value || phase.value !== 'idle') return
-  if (session.value.balance < session.value.bet) depositOpen.value = true
+  const needsMoney = accountGate.value === 'server' ? belowMinimumBet.value : session.value.balance < session.value.bet
+  if (needsMoney) depositOpen.value = true
 }
 
 function applyAccount(next: AccountSession) {
@@ -610,7 +615,7 @@ function applyAccount(next: AccountSession) {
   playerName.value = next.name
   savePlayerName(next.name)
   session.value = { ...session.value, balance: next.balance }
-  depositOpen.value = next.balance < betLevels[0]
+  depositOpen.value = belowMinimumBet.value
   bankError.value = ''
   codeDraft.value = ''
   accountSynced.value = true
@@ -641,7 +646,7 @@ async function refreshAccount() {
 }
 
 async function requestMoreCredits() {
-  if (creditRequestBusy.value || creditRequestPending.value || session.value.balance >= betLevels[0]) return
+  if (creditRequestBusy.value || creditRequestPending.value || !belowMinimumBet.value) return
   creditRequestBusy.value = true
   bankError.value = ''
   try {
@@ -1312,7 +1317,7 @@ onMounted(() => {
             type="button"
             class="spin"
             data-testid="request-credits"
-            :disabled="creditRequestBusy || session.balance >= betLevels[0]"
+            :disabled="creditRequestBusy || !belowMinimumBet"
             @click="requestMoreCredits"
           >
             {{ t(creditRequestBusy ? 'bank.requestSending' : 'bank.requestButton') }}

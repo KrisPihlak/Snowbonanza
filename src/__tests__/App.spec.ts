@@ -148,6 +148,21 @@ function mountWith(source: SymbolSource) {
   return mount(App, { props: { source } })
 }
 
+function mockAccount(initialBalance: number) {
+  const account = {
+    name: 'Ada', token: 'token-token-token', balance: initialBalance,
+    credits: 0, creditRequestPending: false,
+  }
+  localStorage.setItem('snowbonanza-token', account.token)
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    if (String(input) !== '/api/account') return Response.json([])
+    if (init?.method !== 'POST') return new Response(null, { status: 204 })
+    const body = JSON.parse(String(init.body)) as { action: string; balance?: number }
+    if (body.action === 'balance') account.balance = body.balance!
+    return Response.json(account)
+  })
+}
+
 async function spin(wrapper: VueWrapper) {
   await wrapper.get('[data-testid="spin"]').trigger('click')
   await flushPromises()
@@ -514,6 +529,58 @@ describe('App', () => {
     expect(wrapper.get('[data-testid="balance"]').text().replace(/\s+/g, ' ').trim()).toBe('Balance €0.00')
     expect(wrapper.find('[data-testid="feature-notice"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="free-spins"]').exists()).toBe(false)
+  })
+
+  it.each([20, 100_000_000])('keeps the money request closed with a sufficient balance of %i cents', async (balance) => {
+    const fetch = mockAccount(balance)
+    const wrapper = mountWith(quiet())
+    try {
+      await flushPromises()
+      const requestButton = wrapper.get('[data-testid="deposit-open"]')
+      expect(requestButton.attributes('disabled')).toBeDefined()
+      const requestsBeforeClick = fetch.mock.calls.length
+      await requestButton.trigger('click')
+      expect(wrapper.find('[data-testid="credit-request"]').exists()).toBe(false)
+      await flushPromises()
+      expect(wrapper.find('[data-testid="credit-request"]').exists()).toBe(false)
+      expect(fetch).toHaveBeenCalledTimes(requestsBeforeClick)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it.each([0, 19])('lets a player request money below the minimum bet with %i cents', async (balance) => {
+    mockAccount(balance)
+    const wrapper = mountWith(quiet())
+    try {
+      await flushPromises()
+      expect(wrapper.find('[data-testid="credit-request"]').exists()).toBe(true)
+      await wrapper.get('[data-testid="deposit-close"]').trigger('click')
+      expect(wrapper.get('[data-testid="deposit-open"]').attributes('disabled')).toBeUndefined()
+      await wrapper.get('[data-testid="deposit-open"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="credit-request"]').exists()).toBe(true)
+      expect(wrapper.get('[data-testid="request-credits"]').attributes('disabled')).toBeUndefined()
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('does not open a money request after a spin if the player can still afford the minimum bet', async () => {
+    mockAccount(70)
+    const wrapper = mountWith(quiet())
+    try {
+      await flushPromises()
+      await wrapper.get('[data-testid="bet-up"]').trigger('click')
+      await spin(wrapper)
+      expect(wrapper.get('[data-testid="balance"]').text()).toContain('€0.20')
+      expect(wrapper.find('[data-testid="credit-request"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="deposit-open"]').attributes('disabled')).toBeDefined()
+      await wrapper.get('[data-testid="bet-down"]').trigger('click')
+      expect(wrapper.get('[data-testid="spin"]').attributes('disabled')).toBeUndefined()
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('requests play money, allows retry after email failure, and receives the chosen grant while waiting', async () => {

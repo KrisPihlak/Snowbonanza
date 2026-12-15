@@ -39,7 +39,8 @@ function page(title: string, content: string, status = 200): Response {
     status,
     headers: {
       'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
-      'referrer-policy': 'no-referrer',
+      // Form POSTs need their real Origin; no-referrer makes browsers send Origin: null.
+      'referrer-policy': 'same-origin',
       'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
     },
   })
