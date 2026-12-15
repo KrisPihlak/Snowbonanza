@@ -234,10 +234,13 @@ export class BoardView {
     ticker: Ticker,
     result: SpinResult,
     onCascade?: (cascade: Cascade) => void,
+    onLand?: () => void,
   ) {
     const token = this.token
     if (this.cells.length === 0) this.showGrid(result.initialGrid)
     else await this.transition(ticker, result.initialGrid, this.everyCell())
+    if (this.token !== token) return
+    onLand?.()
 
     for (const cascade of result.cascades) {
       if (this.token !== token) return
@@ -247,6 +250,8 @@ export class BoardView {
       await this.tween(ticker, winReadTime, () => {})
       if (this.token !== token) return
       await this.transition(ticker, cascade.gridAfter, clustersToKeys(cascade.clusters))
+      if (this.token !== token) return
+      onLand?.()
     }
   }
 

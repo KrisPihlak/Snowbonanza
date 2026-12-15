@@ -13,6 +13,14 @@ npm run dev
 
 Open the URL Vite prints. The in-game **i** button holds the paytable, the rules, and the controls. Pays follow the bet you have selected.
 
+## Sound effects
+
+The speaker button next to the language selector toggles sound effects and remembers the choice in this browser. Sound starts only after an interaction with the game. Effects accompany spins, symbol landings, winning cascades, scatter reveals, bonus awards, retriggers, winning bonus totals, maximum wins, and collection. Cascades and scatters rise in pitch as they progress. A zero-payout feature does not play a winning finale.
+
+The effects are original PCM sounds synthesized in `src/audio/effects.ts`, with no downloaded recordings or extra audio dependencies. `src/audio/gameAudio.ts` lazily creates a Web Audio context, caches buffers, controls playback, and limits the output level. Rapid repeated cues fade out their predecessors, and returning from a background tab never replays missed effects. Hiding the tab stops playback; unmounting the game closes its context. Browsers without audio support or permission can still play the game.
+
+Audio tests check waveform bounds and envelopes, gesture activation, preference persistence, background handling, buffer reuse, cleanup, and the gameplay events that trigger the sounds. Device-specific playback quality and browser audio policies still benefit from a listening check on the target device.
+
 ## How a round works
 
 The grid is 6 columns by 5 rows. A cluster is five or more matching symbols that share a side. Corners do not connect. Winning symbols are removed, the ones above drop down, and new symbols fall in from the top until nothing else pays. The base game pays at 1×.

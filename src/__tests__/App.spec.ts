@@ -10,6 +10,7 @@ import { handleAccount } from '../../worker/account'
 import { handleCreditApproval, handleCreditRequest, type CreditEmailEnv } from '../../worker/credits'
 import type { AccountSession } from '../game/account'
 import { sqliteDb } from './helpers/database'
+import * as gameAudio from '../audio/gameAudio'
 
 vi.stubGlobal(
   'ResizeObserver',
@@ -146,6 +147,12 @@ function scatters(column: number, row: number): SymbolId {
 
 function mountWith(source: SymbolSource) {
   return mount(App, { props: { source } })
+}
+
+function mockAudio() {
+  const audio = { unlock: vi.fn(), play: vi.fn(), stop: vi.fn(), dispose: vi.fn(), setEnabled: vi.fn() }
+  vi.spyOn(gameAudio, 'createGameAudio').mockReturnValue(audio)
+  return audio
 }
 
 function mockAccount(initialBalance: number) {
@@ -297,7 +304,60 @@ describe('App', () => {
     expect(wrapper.get('[data-testid="spin"]').text()).toBe('Spin')
   })
 
+  it('remembers the sound setting and translates its accessible control', async () => {
+    const wrapper = mountWith(quiet())
+    await flushPromises()
+    const toggle = wrapper.get('[data-testid="sound-toggle"]')
+    expect(toggle.attributes('aria-pressed')).toBe('true')
+    expect(toggle.attributes('title')).toBe('Mute sound')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-pressed')).toBe('false')
+    expect(localStorage.getItem('snowbonanza-sound')).toBe('off')
+    await wrapper.get('[data-testid="locale-et"]').trigger('click')
+    expect(toggle.attributes('aria-label')).toBe('Heliefektid')
+    expect(toggle.attributes('title')).toBe('Lülita heli sisse')
+    wrapper.unmount()
+
+    const again = mountWith(quiet())
+    await flushPromises()
+    expect(again.get('[data-testid="sound-toggle"]').attributes('aria-pressed')).toBe('false')
+    await again.get('[data-testid="sound-toggle"]').trigger('click')
+    expect(localStorage.getItem('snowbonanza-sound')).toBe('on')
+    again.unmount()
+  })
+
+  it('uses the maximum-win cue when a paid round reaches the cap', async () => {
+    const audio = mockAudio()
+    const wrapper = mountWith(fromScript([
+      ...Array<SymbolId>(gridSize.columns * gridSize.rows * 14).fill('P1'),
+      ...fillOrder(checker),
+    ]))
+    await flushPromises()
+    await spin(wrapper)
+    expect(audio.play).toHaveBeenCalledWith('maxWin')
+    expect(wrapper.get('[data-testid="win"]').text()).toContain(formatEuros(betLevels[0] * 2_000))
+    wrapper.unmount()
+  })
+
+  it('plays the bonus completion cue once for a winning feature', async () => {
+    const audio = mockAudio()
+    const wrapper = mountWith(fromScript([
+      ...fillOrder(scatters),
+      ...Array<SymbolId>(gridSize.columns * gridSize.rows).fill('P1'),
+      ...fillOrder(checker),
+    ]))
+    await flushPromises()
+    await spin(wrapper)
+    await wrapper.get('[data-testid="feature-continue"]').trigger('click')
+    for (let played = 0; played < 20; played++) await spin(wrapper)
+    expect(audio.play.mock.calls.filter(([name]) => name === 'finish')).toHaveLength(1)
+    expect(audio.play).not.toHaveBeenCalledWith('maxWin')
+    expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('Free spins complete')
+    wrapper.unmount()
+  })
+
   it('shows the amount of a winning cascade', async () => {
+    const audio = mockAudio()
     const source = fromScript([
       ...fillOrder((column, row) => {
         if (row === 0 && column < 5) return 'L1'
@@ -313,6 +373,10 @@ describe('App', () => {
     const wrapper = mountWith(source)
     await flushPromises()
     await spin(wrapper)
+
+    expect(audio.play).toHaveBeenCalledWith('spin')
+    expect(audio.play).toHaveBeenCalledWith('cascade', 0)
+    expect(audio.play).toHaveBeenCalledWith('land')
 
     expect(wrapper.get('[data-testid="win-pop"]').text()).toContain(
       `+${formatEuros(clusterWin('L1', 5, betLevels[0]))}`,
@@ -431,6 +495,7 @@ describe('App', () => {
   })
 
   it('shows a free-spin multiplier and waits for the next spin', async () => {
+    const audio = mockAudio()
     const source = fromScript([
       ...fillOrder(scatters),
       ...fillOrder((column, row) => (row === 0 && column < 5 ? 'H3' : checker(column, row))),
@@ -450,6 +515,10 @@ describe('App', () => {
     await spin(wrapper)
 
     expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('20 free spins')
+    expect(audio.play).toHaveBeenCalledWith('bonus')
+    expect(audio.play.mock.calls.filter(([name]) => name === 'scatter')).toEqual([
+      ['scatter', 0], ['scatter', 1], ['scatter', 2], ['scatter', 3],
+    ])
     expect(wrapper.get('[data-testid="spin"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="bet-up"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="free-spins"]').text()).toContain('20 left')
@@ -469,11 +538,13 @@ describe('App', () => {
     expect(wrapper.get('[data-testid="win-multiplier"]').text()).toContain('×6')
     expect(wrapper.get('[data-testid="win-pop"]').text()).toContain(`+${formatEuros(paid)}`)
     expect(wrapper.get('[data-testid="free-spins"]').text()).toContain('19 left')
+    expect(audio.play.mock.calls.filter(([name]) => name === 'spin')).toHaveLength(2)
     expect(wrapper.get('[data-testid="spin"]').text()).toBe('Free spin')
     expect(wrapper.find('[data-testid="feature-notice"]').exists()).toBe(false)
   })
 
   it('announces extra free spins and does not play them on its own', async () => {
+    const audio = mockAudio()
     const source = fromScript([...fillOrder(scatters), ...fillOrder(scatters)])
     const wrapper = mountWith(source)
     await flushPromises()
@@ -482,6 +553,7 @@ describe('App', () => {
     await spin(wrapper)
 
     expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('+20 free spins')
+    expect(audio.play).toHaveBeenCalledWith('retrigger')
     expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('39 left')
     expect(wrapper.get('[data-testid="spin"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="balance"]').text()).toContain(formatEuros(1_000 - betLevels[0]))
@@ -495,6 +567,7 @@ describe('App', () => {
   })
 
   it('returns to the paid game when the bonus is collected', async () => {
+    const audio = mockAudio()
     const wrapper = mountWith(fromScript(fillOrder(scatters)))
     await flushPromises()
     await spin(wrapper)
@@ -504,6 +577,7 @@ describe('App', () => {
 
     expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('Free spins complete')
     expect(wrapper.get('[data-testid="feature-notice"]').text()).toContain('Win €0')
+    expect(audio.play).not.toHaveBeenCalledWith('finish')
     expect(wrapper.get('[data-testid="spin"]').attributes('disabled')).toBeDefined()
 
     await wrapper.get('[data-testid="feature-continue"]').trigger('click')
@@ -514,9 +588,13 @@ describe('App', () => {
     expect(wrapper.get('[data-testid="spin"]').text()).toBe('Spin')
     expect(wrapper.get('[data-testid="balance"]').text()).toContain(formatEuros(1_000 - betLevels[0]))
     expect(wrapper.get('[data-testid="bet-up"]').attributes('disabled')).toBeUndefined()
+    expect(audio.play).toHaveBeenCalledWith('collect')
+    wrapper.unmount()
+    expect(audio.dispose).toHaveBeenCalledOnce()
   })
 
   it('auto-spins paid spins until the bet no longer fits', async () => {
+    const audio = mockAudio()
     const wrapper = mountWith(quiet())
     await flushPromises()
 
@@ -527,6 +605,7 @@ describe('App', () => {
     expect(wrapper.get('[data-testid="balance"]').text().replace(/\s+/g, ' ').trim()).toBe('Balance €0.00')
     expect(wrapper.get('[data-testid="turbo-spin"]').attributes('aria-pressed')).toBe('false')
     expect(wrapper.find('[data-testid="feature-notice"]').exists()).toBe(false)
+    expect(audio.play.mock.calls.filter(([name]) => name === 'spin')).toHaveLength(50)
   })
 
   it('stops when free spins end until the win is collected', async () => {

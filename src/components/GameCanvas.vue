@@ -7,7 +7,7 @@ import { BoardView } from '../rendering/boardView'
 import { designSize, fitBoard } from '../rendering/layout'
 import { loadSymbolArt, sceneReady } from '../rendering/loadArt'
 
-const emit = defineEmits<{ ready: [] }>()
+const emit = defineEmits<{ ready: []; land: [] }>()
 
 const host = ref<HTMLElement | null>(null)
 
@@ -65,7 +65,7 @@ defineExpose({
   },
   playSpin(result: SpinResult, onCascade?: (cascade: Cascade) => void) {
     if (!board || !app) return Promise.resolve()
-    return board.playSpin(app.ticker, result, onCascade)
+    return board.playSpin(app.ticker, result, onCascade, () => emit('land'))
   },
   revealScatters(cells: Cell[], onHit?: (found: number) => void) {
     if (!board || !app || cells.length === 0) return Promise.resolve()

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import GameCanvas from './components/GameCanvas.vue'
+import { createGameAudio, readSoundEnabled } from './audio/gameAudio'
 import { freeSpinsAwarded, maxFreeSpins, maxWinMultiplier, playRound, type RoundResult } from './game/bonus'
 import { minimumClusterSize } from './game/clusters'
 import { gridSize } from './game/grid'
@@ -53,6 +54,23 @@ const props = defineProps<{
 }>()
 
 const canvas = useTemplateRef('canvas')
+const soundEnabled = ref(readSoundEnabled())
+const audio = createGameAudio(soundEnabled.value)
+let cascadeSoundStep = 0
+
+function toggleSound() {
+  soundEnabled.value = !soundEnabled.value
+  audio.setEnabled(soundEnabled.value)
+  if (soundEnabled.value) audio.play('click')
+}
+
+function onControlClick(event: MouseEvent) {
+  audio.unlock()
+  const button = event.target instanceof Element ? event.target.closest('button') : null
+  if (!button || button.disabled || ['sound-toggle', 'spin', 'feature-continue'].includes(button.dataset.testid ?? '')) return
+  audio.play('click')
+}
+
 const session = ref(createSession(readBalance()))
 const accountToken = ref(readToken())
 
@@ -391,6 +409,7 @@ function startFinale(total: number) {
 }
 
 onBeforeUnmount(() => {
+  audio.dispose()
   clearAutoTimer()
   stopFinale()
   if (featureLookTimer !== undefined) clearTimeout(featureLookTimer)
@@ -413,6 +432,7 @@ function showCascade(cascade: Cascade) {
   multiplier.value = cascade.multiplier
   winSerial += 1
   winPop.value = { id: winSerial, win: paid, multiplier: cascade.multiplier }
+  audio.play('cascade', cascadeSoundStep++)
   session.value = { ...before, balance: before.balance - before.bet + shownWin.value }
 }
 
@@ -422,6 +442,7 @@ async function presentScatters(cells: ReturnType<typeof scatterCells>) {
   winPop.value = null
   await canvas.value.revealScatters(cells, (found) => {
     scatterFind.value = found
+    audio.play('scatter', found - 1)
   })
   scatterFind.value = null
 }
@@ -432,7 +453,10 @@ function dismissNotice() {
   clearAutoTimer()
   stopFinale()
   notice.value = null
-  if (current.kind === 'collect') finishFeature()
+  if (current.kind === 'collect') {
+    audio.play('collect')
+    finishFeature()
+  } else audio.play('click')
 }
 
 async function onSpin() {
@@ -443,6 +467,8 @@ async function onSpin() {
   }
   if (session.value.balance < session.value.bet) return
 
+  cascadeSoundStep = 0
+  audio.play('spin')
   phase.value = 'spinning'
   winPop.value = null
   hitMaxWin.value = false
@@ -462,6 +488,7 @@ async function onSpin() {
       noteWin(round.totalWin, round.bet)
       stake.value = null
       phase.value = 'idle'
+      if (round.maxWin) audio.play('maxWin')
       continueAuto()
       offerDepositIfBroke()
       return
@@ -469,6 +496,7 @@ async function onSpin() {
 
     pendingRound.value = round
     await presentScatters(scatterCells(finalGrid(round.base)))
+    audio.play('bonus')
     feature.value = { index: 0, announced: freeSpinsAwarded(round.base.scatterCount) }
     phase.value = 'feature'
     const openingMultiplier = round.freeSpins[0]?.multiplierStart ?? 1
@@ -501,6 +529,8 @@ async function playFreeSpin() {
   }
 
   phase.value = 'spinning'
+  cascadeSoundStep = 0
+  audio.play('spin')
   winPop.value = null
   multiplier.value = spin.multiplierStart
   current.index += 1
@@ -518,6 +548,7 @@ async function playFreeSpin() {
     const gained = next - current.announced
     if (gained > 0) {
       await presentScatters(scatterCells(finalGrid(spin)))
+      audio.play('retrigger')
       current.announced = next
       phase.value = 'feature'
       if (autoMode.value !== 'off') {
@@ -581,6 +612,7 @@ function offerCollect(round: RoundResult) {
   }
   phase.value = 'feature'
   clearAutoTimer()
+  if (round.totalWin > 0) audio.play(hitMaxWin.value ? 'maxWin' : 'finish')
   startFinale(round.totalWin)
 }
 
@@ -789,6 +821,7 @@ function navigateWinsTabs(event: KeyboardEvent) {
 }
 
 function recover(before: Session) {
+  audio.stop()
   session.value = settle(before, { bet: before.bet, totalWin: shownWin.value })
   lastWin.value = shownWin.value
   autoMode.value = 'off'
@@ -815,7 +848,13 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="app" :class="{ 'feature-on': featureLook, 'feature-out': featureLook && !feature }">
+  <div
+    class="app"
+    :class="{ 'feature-on': featureLook, 'feature-out': featureLook && !feature }"
+    @pointerdown.capture="audio.unlock"
+    @keydown.capture="audio.unlock"
+    @click.capture="onControlClick"
+  >
     <div class="stage">
       <div v-if="featureLook" class="feature-sky" data-testid="feature-sky" aria-hidden="true"></div>
       <button
@@ -838,21 +877,41 @@ onMounted(() => {
       >
         {{ t('hud.wins') }}
       </button>
-      <div class="langs" role="group" :aria-label="t('hud.language')">
+      <div class="top-controls">
         <button
-          v-for="code in locales"
-          :key="code"
           type="button"
-          class="lang"
-          :class="{ 'lang-on': locale === code }"
-          :data-testid="`locale-${code}`"
-          :aria-pressed="locale === code"
-          @click="setLocale(code)"
+          class="sound-toggle"
+          data-testid="sound-toggle"
+          :class="{ 'sound-on': soundEnabled }"
+          :aria-label="t('hud.sound')"
+          :aria-pressed="soundEnabled"
+          :title="t(soundEnabled ? 'hud.mute' : 'hud.unmute')"
+          @click="toggleSound"
         >
-          {{ code }}
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 4 5 9H2v6h3l6 5Z" />
+            <template v-if="soundEnabled">
+              <path d="M15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14" />
+            </template>
+            <path v-else d="m16 9 5 6m0-6-5 6" />
+          </svg>
         </button>
+        <div class="langs" role="group" :aria-label="t('hud.language')">
+          <button
+            v-for="code in locales"
+            :key="code"
+            type="button"
+            class="lang"
+            :class="{ 'lang-on': locale === code }"
+            :data-testid="`locale-${code}`"
+            :aria-pressed="locale === code"
+            @click="setLocale(code)"
+          >
+            {{ code }}
+          </button>
+        </div>
       </div>
-      <GameCanvas ref="canvas" @ready="showOpeningGrid" />
+      <GameCanvas ref="canvas" @ready="showOpeningGrid" @land="audio.play('land')" />
       <div class="drift" aria-hidden="true">
         <i v-for="flake in flakes" :key="flake.id" class="flake" :style="flake.style" />
       </div>
@@ -1954,11 +2013,39 @@ button:disabled {
   }
 }
 
-.langs {
+.top-controls {
   position: absolute;
   top: 16px;
   right: 16px;
-  z-index: 7;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sound-toggle {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid rgba(226, 246, 255, 0.45);
+  border-radius: 50%;
+  background: linear-gradient(180deg, rgba(22, 48, 74, 0.88), rgba(6, 14, 28, 0.9));
+  color: rgba(214, 232, 248, 0.7);
+}
+
+.sound-toggle.sound-on {
+  color: #ffe7a8;
+  border-color: rgba(255, 228, 160, 0.7);
+}
+
+.sound-toggle:focus-visible {
+  outline: 2px solid #7ee7ff;
+  outline-offset: 3px;
+}
+
+.langs {
   display: flex;
   padding: 3px;
   border: 1px solid rgba(226, 246, 255, 0.45);
@@ -2495,6 +2582,13 @@ button:disabled {
 
   .win-amount {
     font-size: 48px;
+  }
+}
+
+@media (max-width: 360px) {
+  .top-controls {
+    flex-direction: column-reverse;
+    align-items: flex-end;
   }
 }
 

@@ -18,6 +18,9 @@ const en = {
     freeSpin: 'Free spin',
     autoplay: 'Autoplay speed',
     language: 'Language',
+    sound: 'Sound effects',
+    mute: 'Mute sound',
+    unmute: 'Enable sound',
   },
   symbols: {
     L1: 'Ice',
@@ -149,6 +152,9 @@ const et: typeof en = {
     freeSpin: 'Tasuta keerutus',
     autoplay: 'Automängu kiirus',
     language: 'Keel',
+    sound: 'Heliefektid',
+    mute: 'Vaigista heli',
+    unmute: 'Lülita heli sisse',
   },
   symbols: {
     L1: 'Jää',
@@ -278,6 +284,9 @@ const fi: typeof en = {
     freeSpin: 'Ilmaiskierros',
     autoplay: 'Automaattipelin nopeus',
     language: 'Kieli',
+    sound: 'Äänitehosteet',
+    mute: 'Mykistä äänet',
+    unmute: 'Ota äänet käyttöön',
   },
   symbols: {
     L1: 'Jää',
